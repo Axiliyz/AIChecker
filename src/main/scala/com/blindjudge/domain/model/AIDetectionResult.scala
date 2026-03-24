@@ -6,5 +6,6 @@ final case class AIDetectionResult(
   mostLikelyModel: Option[String],
   markers: List[DetectedMarker],
   confidence: Double,
-  explanation: String
+  explanation: String,
+  perFileResults: List[FileAIScore]
 )

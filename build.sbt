@@ -17,5 +17,13 @@ lazy val root = project
       "dev.zio" %% "zio-test-sbt" % "2.0.22" % Test,
       "org.scalacheck" %% "scalacheck" % "1.18.1" % Test
     ),
-    testFrameworks += new TestFramework("zio.test.sbt.ZTestFramework")
+    testFrameworks += new TestFramework("zio.test.sbt.ZTestFramework"),
+    assembly / assemblyJarName := "blindjudge.jar",
+    assembly / assemblyMergeStrategy := {
+      case PathList("META-INF", "services", xs @ _*) => MergeStrategy.concat
+      case PathList("META-INF", xs @ _*)             => MergeStrategy.discard
+      case PathList("reference.conf")                => MergeStrategy.concat
+      case PathList("module-info.class")             => MergeStrategy.discard
+      case x                                         => MergeStrategy.first
+    }
   )

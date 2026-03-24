@@ -39,7 +39,7 @@ final class RepositorySnapshotLoader(
     val stream = Files.walk(root)
     try
       stream.iterator().asScala
-        .filter(path => Files.isRegularFile(path) && path.getFileName.toString.endsWith(".scala"))
+        .filter(path => Files.isRegularFile(path) && (path.getFileName.toString.endsWith(".scala") || path.getFileName.toString.endsWith(".sc")))
         .filterNot(isExcluded(root, _))
         .filter(path => Files.size(path) <= config.maxFileSizeBytes)
         .take(config.maxFiles)

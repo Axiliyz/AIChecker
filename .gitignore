@@ -10,3 +10,6 @@ project/project/
 .sbtboot/
 .sbtglobal/
 .claude/
+.cache/
+report_*.html
+analyze.py
