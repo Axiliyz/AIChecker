@@ -2,8 +2,7 @@ package com.blindjudge.domain.model
 
 final case class AIDetectionResult(
   overallScore: Double,
-  levelScores: Map[Int, Double],
-  mostLikelyModel: Option[String],
+  levelScores: Map[DetectionLevel, Double],
   markers: List[DetectedMarker],
   confidence: Double,
   explanation: String,

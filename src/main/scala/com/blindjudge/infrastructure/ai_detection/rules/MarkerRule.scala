@@ -1,7 +1,7 @@
 package com.blindjudge.infrastructure.ai_detection.rules
 
-import com.blindjudge.domain.model.AiModel
 import com.blindjudge.domain.model.DetectionLevel
+import com.blindjudge.domain.model.MathUtils
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import zio.UIO
 
@@ -9,20 +9,19 @@ final case class MarkerDefinition(
   id: String,
   name: String,
   level: DetectionLevel,
-  weight: Double,
-  modelHints: Map[AiModel, Double] = Map.empty
+  weight: Double
 )
 
 final case class RuleEvaluation(
   definition: MarkerDefinition,
   probability: Double,
-  evidence: Vector[String],
-  modelSignals: Map[AiModel, Double]
+  evidence: Vector[String]
 )
 
 trait MarkerRule:
   def definition: MarkerDefinition
   def evaluate(context: AnalysisContext): UIO[Option[RuleEvaluation]]
+  def perFileApplicable: Boolean = false
 
 object MarkerRule:
   def triggered(
@@ -35,10 +34,8 @@ object MarkerRule:
       RuleEvaluation(
         definition = definition,
         probability = normalizedProbability,
-        evidence = evidence,
-        modelSignals = definition.modelHints.view.mapValues(_ * normalizedProbability).toMap
+        evidence = evidence
       )
     }
 
-  def clamp(value: Double): Double =
-    math.max(0.0, math.min(1.0, value))
+  def clamp(value: Double): Double = MathUtils.clamp(value)

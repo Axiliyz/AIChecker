@@ -1,6 +1,5 @@
 package com.blindjudge.application.service
 
-import com.blindjudge.domain.model.AiModel
 import com.blindjudge.domain.model.DetectionLevel
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.rules.MarkerDefinition
@@ -32,9 +31,9 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
 
           check(Gen.double(-2.0, 2.0), Gen.double(-2.0, 2.0), Gen.double(-2.0, 2.0)) { (p1, p2, p3) =>
             val evaluations = Vector(
-              RuleEvaluation(rules(0).definition, p1, Vector("a"), Map.empty),
-              RuleEvaluation(rules(1).definition, p2, Vector("b"), Map.empty),
-              RuleEvaluation(rules(2).definition, p3, Vector("c"), Map.empty)
+              RuleEvaluation(rules(0).definition, p1, Vector("a")),
+              RuleEvaluation(rules(1).definition, p2, Vector("b")),
+              RuleEvaluation(rules(2).definition, p3, Vector("c"))
             )
             val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
             assertTrue(
@@ -56,7 +55,7 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
             dummyRule(s"R-${level.index}", level, 1.0)
           }
           val evaluations = rules.map { rule =>
-            RuleEvaluation(rule.definition, 1.0, Vector("evidence"), Map.empty)
+            RuleEvaluation(rule.definition, 1.0, Vector("evidence"))
           }
           val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
           assertTrue(result.overallScore >= 0.95)
@@ -66,11 +65,11 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
           val result = ScoreAggregator.aggregate(rules, Vector.empty, defaultThresholds)
           assertTrue(
             result.levelScores.size == 5,
-            result.levelScores.contains(1),
-            result.levelScores.contains(2),
-            result.levelScores.contains(3),
-            result.levelScores.contains(4),
-            result.levelScores.contains(5)
+            result.levelScores.contains(DetectionLevel.Lexical),
+            result.levelScores.contains(DetectionLevel.Syntactic),
+            result.levelScores.contains(DetectionLevel.Structural),
+            result.levelScores.contains(DetectionLevel.Semantic),
+            result.levelScores.contains(DetectionLevel.Statistical)
           )
         }
       ),
@@ -79,7 +78,7 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
           check(Gen.double(-2.0, 2.0)) { p =>
             val rules = Vector(dummyRule("A", DetectionLevel.Lexical, 1.0))
             val evaluations = Vector(
-              RuleEvaluation(rules.head.definition, p, Vector("e"), Map.empty)
+              RuleEvaluation(rules.head.definition, p, Vector("e"))
             )
             val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
             assertTrue(result.confidence >= 0.0 && result.confidence <= 1.0)
@@ -93,60 +92,22 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
         test("confidence grows with more evaluations") {
           val rules = Vector(dummyRule("A", DetectionLevel.Lexical, 1.0))
           val fewEvals = Vector(
-            RuleEvaluation(rules.head.definition, 0.8, Vector("e"), Map.empty)
+            RuleEvaluation(rules.head.definition, 0.8, Vector("e"))
           )
           val manyRules = (1 to 6).toVector.map(i => dummyRule(s"R$i", DetectionLevel.Lexical, 1.0))
           val manyEvals = manyRules.map(rule =>
-            RuleEvaluation(rule.definition, 0.8, Vector("e"), Map.empty)
+            RuleEvaluation(rule.definition, 0.8, Vector("e"))
           )
           val resultFew = ScoreAggregator.aggregate(rules, fewEvals, defaultThresholds)
           val resultMany = ScoreAggregator.aggregate(manyRules, manyEvals, defaultThresholds)
           assertTrue(resultMany.confidence >= resultFew.confidence)
         }
       ),
-      suite("model inference")(
-        test("infers model when score >= 0.45") {
-          val rules = Vector(dummyRuleWithModel("A", DetectionLevel.Lexical, 1.0, Map(AiModel.Claude -> 1.0)))
-          val evaluations = Vector(
-            RuleEvaluation(rules.head.definition, 0.8, Vector("e"), Map(AiModel.Claude -> 0.8))
-          )
-          val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
-          assertTrue(result.mostLikelyModel.contains("Claude"))
-        },
-        test("returns None when no model signals") {
-          val rules = Vector(dummyRule("A", DetectionLevel.Lexical, 1.0))
-          val evaluations = Vector(
-            RuleEvaluation(rules.head.definition, 0.8, Vector("e"), Map.empty)
-          )
-          val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
-          assertTrue(result.mostLikelyModel.isEmpty)
-        },
-        test("returns None when model score < 0.45") {
-          val rules = Vector(dummyRuleWithModel("A", DetectionLevel.Lexical, 1.0, Map(AiModel.GPT4 -> 0.3)))
-          val evaluations = Vector(
-            RuleEvaluation(rules.head.definition, 0.8, Vector("e"), Map(AiModel.GPT4 -> 0.3))
-          )
-          val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
-          assertTrue(result.mostLikelyModel.isEmpty)
-        },
-        test("picks model with highest total signal") {
-          val rules = Vector(
-            dummyRuleWithModel("A", DetectionLevel.Lexical, 1.0, Map(AiModel.Claude -> 1.0)),
-            dummyRuleWithModel("B", DetectionLevel.Syntactic, 1.0, Map(AiModel.GPT4 -> 1.0))
-          )
-          val evaluations = Vector(
-            RuleEvaluation(rules(0).definition, 0.9, Vector("e"), Map(AiModel.Claude -> 0.9)),
-            RuleEvaluation(rules(1).definition, 0.3, Vector("e"), Map(AiModel.GPT4 -> 0.3))
-          )
-          val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
-          assertTrue(result.mostLikelyModel.contains("Claude"))
-        }
-      ),
       suite("explanation")(
         test("contains likely-AI verdict for high scores") {
           val rules = DetectionLevel.values.toVector.map(level => dummyRule(s"R-${level.index}", level, 1.0))
           val evaluations = rules.map(rule =>
-            RuleEvaluation(rule.definition, 1.0, Vector("evidence"), Map.empty)
+            RuleEvaluation(rule.definition, 1.0, Vector("evidence"))
           )
           val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
           assertTrue(result.explanation.contains("Высокая вероятность AI-генерации"))
@@ -164,8 +125,8 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
             dummyRule("high", DetectionLevel.Syntactic, 0.9)
           )
           val evaluations = Vector(
-            RuleEvaluation(rules(0).definition, 0.5, Vector("lo"), Map.empty),
-            RuleEvaluation(rules(1).definition, 0.8, Vector("hi"), Map.empty)
+            RuleEvaluation(rules(0).definition, 0.5, Vector("lo")),
+            RuleEvaluation(rules(1).definition, 0.8, Vector("hi"))
           )
           val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
           assertTrue(result.markers.head.id == "high")
@@ -178,7 +139,7 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
         test("marker evidence is joined by semicolons") {
           val rules = Vector(dummyRule("A", DetectionLevel.Lexical, 1.0))
           val evaluations = Vector(
-            RuleEvaluation(rules.head.definition, 0.8, Vector("ev1", "ev2"), Map.empty)
+            RuleEvaluation(rules.head.definition, 0.8, Vector("ev1", "ev2"))
           )
           val result = ScoreAggregator.aggregate(rules, evaluations, defaultThresholds)
           assertTrue(result.markers.head.evidence == "ev1; ev2")
@@ -190,17 +151,5 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
     new MarkerRule:
       override val definition: MarkerDefinition =
         MarkerDefinition(id, id, level, weight)
-      override def evaluate(context: AnalysisContext): UIO[Option[RuleEvaluation]] =
-        ZIO.none
-
-  private def dummyRuleWithModel(
-    id: String,
-    level: DetectionLevel,
-    weight: Double,
-    modelHints: Map[AiModel, Double]
-  ): MarkerRule =
-    new MarkerRule:
-      override val definition: MarkerDefinition =
-        MarkerDefinition(id, id, level, weight, modelHints)
       override def evaluate(context: AnalysisContext): UIO[Option[RuleEvaluation]] =
         ZIO.none

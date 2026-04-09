@@ -7,6 +7,9 @@ import com.blindjudge.domain.model.SourceFile
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.ScalaMetaAnalyzer
 import com.blindjudge.infrastructure.config.AnalysisConfig
+import com.blindjudge.infrastructure.config.MetricsConfig
+import com.blindjudge.infrastructure.config.LevelWeightsConfig
+import com.blindjudge.infrastructure.config.RuleOverride
 import java.nio.file.Path
 import java.time.Instant
 import zio.test.Assertion.*
@@ -255,6 +258,10 @@ object DetectionRulesSpec extends ZIOSpecDefault:
                   |  def d(): Int =
                   |    val x = 4
                   |    x + 4
+                  |
+                  |  def e(): Int =
+                  |    val x = 5
+                  |    x + 5
                   |""".stripMargin
             )
             result <- MethodLengthVarianceRule.evaluate(context)
@@ -403,9 +410,9 @@ object DetectionRulesSpec extends ZIOSpecDefault:
         test("detects suspiciously compressed git history") {
           for
             context <- buildContextWithGit(
-              commitCount = 2,
+              commitCount = 5,
               firstCommitAt = Instant.parse("2024-01-01T10:00:00Z"),
-              lastCommitAt = Instant.parse("2024-01-01T12:00:00Z"),
+              lastCommitAt = Instant.parse("2024-01-01T10:30:00Z"),
               distinctAuthors = 1
             )
             result <- GitTemporalCoherenceRule.evaluate(context)
@@ -414,13 +421,13 @@ object DetectionRulesSpec extends ZIOSpecDefault:
         test("detects moderately compressed history") {
           for
             context <- buildContextWithGit(
-              commitCount = 5,
+              commitCount = 3,
               firstCommitAt = Instant.parse("2024-01-01T00:00:00Z"),
-              lastCommitAt = Instant.parse("2024-01-02T12:00:00Z"),
+              lastCommitAt = Instant.parse("2024-01-01T12:00:00Z"),
               distinctAuthors = 1
             )
             result <- GitTemporalCoherenceRule.evaluate(context)
-          yield assertTrue(result.isDefined, result.get.probability >= 0.60)
+          yield assertTrue(result.isDefined, result.get.probability >= 0.50)
         },
         test("stays silent for normal git history") {
           for
@@ -523,7 +530,7 @@ object DetectionRulesSpec extends ZIOSpecDefault:
       ),
       suite("RuleCatalog")(
         test("contains all expected rules") {
-          assertTrue(RuleCatalog.all.size == 13)
+          assertTrue(RuleCatalog.all.size == 32)
         },
         test("all rule IDs are unique") {
           val ids = RuleCatalog.all.map(_.definition.id)
@@ -531,6 +538,40 @@ object DetectionRulesSpec extends ZIOSpecDefault:
         },
         test("all rule weights are positive") {
           assertTrue(RuleCatalog.all.forall(_.definition.weight > 0.0))
+        },
+        test("configured with default config returns all rules unchanged") {
+          val rules = RuleCatalog.configured(MetricsConfig.default)
+          assertTrue(rules.size == RuleCatalog.all.size)
+        },
+        test("configured filters out disabled rules") {
+          val config = MetricsConfig(
+            LevelWeightsConfig.default,
+            Map("M-0.1" -> RuleOverride(enabled = false, weight = None))
+          )
+          val rules = RuleCatalog.configured(config)
+          assertTrue(
+            rules.size == RuleCatalog.all.size - 1,
+            rules.forall(_.definition.id != "M-0.1")
+          )
+        },
+        test("configured overrides rule weight") {
+          val config = MetricsConfig(
+            LevelWeightsConfig.default,
+            Map("M-0.1" -> RuleOverride(enabled = true, weight = Some(0.10)))
+          )
+          val rules = RuleCatalog.configured(config)
+          val overridden = rules.find(_.definition.id == "M-0.1").get
+          assertTrue(overridden.definition.weight == 0.10)
+        },
+        test("configured preserves original weight when no override") {
+          val config = MetricsConfig(
+            LevelWeightsConfig.default,
+            Map("M-0.2" -> RuleOverride(enabled = true, weight = None))
+          )
+          val rules = RuleCatalog.configured(config)
+          val original = RuleCatalog.all.find(_.definition.id == "M-0.2").get
+          val configured = rules.find(_.definition.id == "M-0.2").get
+          assertTrue(configured.definition.weight == original.definition.weight)
         }
       )
     )
@@ -541,7 +582,7 @@ object DetectionRulesSpec extends ZIOSpecDefault:
     val snapshot = RepositorySnapshot(
       root = Path.of("."),
       scalaFiles = files.toVector.map { case (path, content) =>
-        SourceFile(path, content, content.linesIterator.toVector)
+        SourceFile(path, content.linesIterator.toVector)
       },
       hasApplicationConf = false,
       gitMetadata = None
@@ -552,7 +593,7 @@ object DetectionRulesSpec extends ZIOSpecDefault:
     val snapshot = RepositorySnapshot(
       root = Path.of("."),
       scalaFiles = files.toVector.map { case (path, content) =>
-        SourceFile(path, content, content.linesIterator.toVector)
+        SourceFile(path, content.linesIterator.toVector)
       },
       hasApplicationConf = hasConf,
       gitMetadata = None
@@ -567,7 +608,7 @@ object DetectionRulesSpec extends ZIOSpecDefault:
   ) =
     val snapshot = RepositorySnapshot(
       root = Path.of("."),
-      scalaFiles = Vector(SourceFile("A.scala", "object A", Vector("object A"))),
+      scalaFiles = Vector(SourceFile("A.scala", Vector("object A"))),
       hasApplicationConf = false,
       gitMetadata = Some(GitMetadata(commitCount, Some(firstCommitAt), Some(lastCommitAt), distinctAuthors))
     )

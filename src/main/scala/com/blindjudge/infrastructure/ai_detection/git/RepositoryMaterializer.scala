@@ -3,6 +3,7 @@ package com.blindjudge.infrastructure.ai_detection.git
 import com.blindjudge.domain.error.DetectionError
 import com.blindjudge.domain.model.GitHubRepositoryUrl
 import com.blindjudge.domain.model.RepositorySource
+import com.blindjudge.domain.ports.RepositoryMaterializerPort
 import com.blindjudge.infrastructure.config.AppConfig
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,21 +13,20 @@ import org.eclipse.jgit.api.Git
 import zio.IO
 import zio.ZIO
 
-final class RepositoryMaterializer(config: AppConfig):
+final class RepositoryMaterializer(config: AppConfig) extends RepositoryMaterializerPort:
   def materialize(source: RepositorySource): IO[DetectionError, Path] =
     source match
       case RepositorySource.Local(path) => validateLocalRepository(path)
       case RepositorySource.GitHub(url) => cloneOrRefresh(url)
 
   private def validateLocalRepository(path: Path): IO[DetectionError, Path] =
-    val normalized = path.toAbsolutePath.normalize()
     ZIO
-      .attempt {
-        if !Files.isDirectory(normalized) then
-          throw new IllegalArgumentException(s"Local path does not exist or is not a directory: $normalized")
-        normalized
+      .attempt(path.toAbsolutePath.normalize())
+      .mapError(e => DetectionError.InvalidInput(e.getMessage))
+      .flatMap { normalized =>
+        if Files.isDirectory(normalized) then ZIO.succeed(normalized)
+        else ZIO.fail(DetectionError.InvalidInput(s"Local path does not exist or is not a directory: $normalized"))
       }
-      .mapError(error => DetectionError.InvalidInput(error.getMessage))
 
   private def cloneOrRefresh(url: GitHubRepositoryUrl): IO[DetectionError, Path] =
     val cacheRoot = config.repositoryCacheDir.toAbsolutePath.normalize()

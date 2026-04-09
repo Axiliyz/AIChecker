@@ -18,7 +18,7 @@ final class ScalaMetaAnalyzer(config: AnalysisConfig):
 
   private def parseFile(file: com.blindjudge.domain.model.SourceFile): ParsedScalaFile =
     val dialect = if file.relativePath.endsWith(".sc") then dialects.Scala3.withAllowToplevelTerms(true) else dialects.Scala3
-    dialect(file.content).parse[Source] match
+    dialect(file.lines.mkString("\n")).parse[Source] match
       case Parsed.Success(parsedTree: Source) =>
         ParsedScalaFile(
           file = file,

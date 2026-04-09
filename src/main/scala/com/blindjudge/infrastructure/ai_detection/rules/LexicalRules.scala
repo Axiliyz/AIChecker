@@ -12,6 +12,7 @@ import zio.ZIO
 // Humans comment selectively. If ≥65% of methods in a file have a // comment on the line
 // immediately above them, that is a strong AI signal.
 object CommentPerMethodRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.3", "Comment before every method", DetectionLevel.Lexical, 0.80)
 
@@ -47,6 +48,7 @@ object CommentPerMethodRule extends MarkerRule:
     }
 
 object SectionDelimiterRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.1", "Section delimiters in comments", DetectionLevel.Lexical, 0.95)
 
@@ -64,6 +66,7 @@ object SectionDelimiterRule extends MarkerRule:
     }
 
 object DisclaimerCommentRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.2", "Disclaimer or TODO-heavy comments", DetectionLevel.Lexical, 0.70)
 
@@ -81,6 +84,7 @@ object DisclaimerCommentRule extends MarkerRule:
     }
 
 object PlaceholderValueRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.4", "Placeholder values and fake endpoints", DetectionLevel.Lexical, 0.55)
 
@@ -101,6 +105,7 @@ object PlaceholderValueRule extends MarkerRule:
 // ("// ADT: ответы", "// Парс вопросов", etc.).  Student code almost never does this.
 // Fires when ≥3 files exist and ≥50% of them start with a // comment on line 1.
 object FileHeaderCommentRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.6", "Descriptive file-header comments", DetectionLevel.Lexical, 0.65)
 
@@ -123,6 +128,7 @@ object FileHeaderCommentRule extends MarkerRule:
     }
 
 object TotalSuffixPatternRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.5", "Total suffix pattern naming", DetectionLevel.Lexical, 0.50)
 
@@ -148,7 +154,7 @@ object TotalSuffixPatternRule extends MarkerRule:
         case (name, values) => s"$name x${values.size}"
       }
       Option.when(names.size >= 6 && ratio >= 0.60) {
-        RuleEvaluation(definition, MarkerRule.clamp(ratio), evidence, Map.empty)
+        RuleEvaluation(definition, MarkerRule.clamp(ratio), evidence)
       }
     }
 
@@ -156,6 +162,7 @@ object TotalSuffixPatternRule extends MarkerRule:
 // creating visual tables: `val n  = m1.length    // число строк`. Humans rarely
 // align comments this way. Fires when ≥4 lines have code followed by 3+ spaces + //.
 object AlignedTrailingCommentRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.8", "Aligned trailing comments on value declarations", DetectionLevel.Lexical, 0.65)
 
@@ -176,6 +183,7 @@ object AlignedTrailingCommentRule extends MarkerRule:
 // per statement explaining the trivially obvious. Human code is sparse with comments.
 // High absolute count of standalone // comment lines is a strong AI signal.
 object NarrativeCommentDensityRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.9", "High density of narrative inline comments", DetectionLevel.Lexical, 0.55)
 
@@ -192,6 +200,7 @@ object NarrativeCommentDensityRule extends MarkerRule:
 // Idiomatic Scala uses camelCase for vals. AI trained on Java/mixed corpora
 // frequently generates SCREAMING_SNAKE_CASE constants which students never write.
 object UpperCaseConstantRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.7", "Java-style UPPER_CASE constant names", DetectionLevel.Lexical, 0.60)
 
@@ -217,6 +226,6 @@ object UpperCaseConstantRule extends MarkerRule:
       yield hit
 
       Option.when(matches.size >= 3) {
-        RuleEvaluation(definition, MarkerRule.clamp(matches.size.toDouble / 5.0), matches.take(6), Map.empty)
+        RuleEvaluation(definition, MarkerRule.clamp(matches.size.toDouble / 5.0), matches.take(6))
       }
     }

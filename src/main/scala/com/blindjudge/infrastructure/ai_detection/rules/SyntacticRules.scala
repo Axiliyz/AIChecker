@@ -1,6 +1,5 @@
 package com.blindjudge.infrastructure.ai_detection.rules
 
-import com.blindjudge.domain.model.AiModel
 import com.blindjudge.domain.model.DetectionLevel
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.TreeTraversal
@@ -16,6 +15,7 @@ import zio.UIO
 import zio.ZIO
 
 object ExplicitLambdaRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.1", "Explicit lambdas instead of wildcard syntax", DetectionLevel.Syntactic, 0.75)
 
@@ -38,13 +38,13 @@ object ExplicitLambdaRule extends MarkerRule:
     }
 
 object Scala2SyntaxRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition(
       "M-1.4",
       "Scala 2 syntax inside Scala 3 codebase",
       DetectionLevel.Syntactic,
-      0.95,
-      modelHints = Map(AiModel.GPT4 -> 1.0, AiModel.Gemini -> 0.75)
+      0.95
     )
 
   override def evaluate(context: AnalysisContext): UIO[Option[RuleEvaluation]] =
@@ -80,6 +80,7 @@ object Scala2SyntaxRule extends MarkerRule:
     }
 
 object ExcessiveTypeAnnotationsRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.6", "Excessive local type annotations", DetectionLevel.Syntactic, 0.45)
 
@@ -107,6 +108,7 @@ object ExcessiveTypeAnnotationsRule extends MarkerRule:
     }
 
 object MethodLengthVarianceRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.5", "Low variance in method lengths", DetectionLevel.Syntactic, 0.60)
 
@@ -136,6 +138,7 @@ object MethodLengthVarianceRule extends MarkerRule:
 // Using `def main(args: Array[String])` inside an object is Scala 2 style —
 // a common sign of AI output trained predominantly on Scala 2 corpora.
 object Scala2MainMethodRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.7", "Scala 2 def main(args: Array[String]) pattern", DetectionLevel.Syntactic, 0.70)
 
@@ -159,6 +162,7 @@ object Scala2MainMethodRule extends MarkerRule:
 // Heavy use of `if (...)` parenthesised style indicates Scala 2-trained output.
 // Fires when ≥5 `if` branches exist and ≥70% use the parenthesised form.
 object IfParenthesisStyleRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.8", "Scala 2 if-parenthesis style", DetectionLevel.Syntactic, 0.60)
 
@@ -187,6 +191,7 @@ object IfParenthesisStyleRule extends MarkerRule:
 // AI models trained on Java or Scala 2 examples frequently generate `return` where
 // idiomatic Scala would use expression-oriented style.
 object ReturnStatementRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.9", "Explicit return statements", DetectionLevel.Syntactic, 0.65)
 
@@ -208,6 +213,7 @@ object ReturnStatementRule extends MarkerRule:
 // Idiomatic Scala 3 uses `require()`, ZIO errors, or Option/Either. Seeing ≥2 explicit
 // `throw new` constructs signals Java-trained AI output, not functional-style student code.
 object ThrowNewExceptionRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.12", "Explicit throw new exception (Java-style validation)", DetectionLevel.Syntactic, 0.65)
 
@@ -228,6 +234,7 @@ object ThrowNewExceptionRule extends MarkerRule:
 // Anti-idiomatic in Scala: using `var` for mutable accumulators (e.g. `var count = 0`).
 // Functional Scala uses fold/reduce instead. Common in AI output trained on Java.
 object MutableVarRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.10", "Mutable var accumulator (imperative style)", DetectionLevel.Syntactic, 0.65)
 
@@ -237,9 +244,14 @@ object MutableVarRule extends MarkerRule:
         file <- context.parsedFiles
         tree <- file.tree.toVector
         hit <- TreeTraversal.collect(tree) {
-          case v: Defn.Var =>
-            val name = v.pats.collect { case Pat.Var(n) => n.value }.mkString(", ")
-            s"${file.file.relativePath}:${v.pos.startLine + 1} var $name"
+          case d: Defn.Def => d
+          case b: Term.Block => b
+        }.flatMap { parent =>
+          TreeTraversal.collect(parent) {
+            case v: Defn.Var =>
+              val name = v.pats.collect { case Pat.Var(n) => n.value }.mkString(", ")
+              s"${file.file.relativePath}:${v.pos.startLine + 1} var $name"
+          }
         }
       yield hit
 
@@ -250,6 +262,7 @@ object MutableVarRule extends MarkerRule:
 // Human students write `override` or forget it entirely; `final override` on every
 // method is a telltale pattern of AI-generated ADT implementations.
 object FinalOverrideRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.11", "Systematic final override on trait methods", DetectionLevel.Syntactic, 0.65)
 
@@ -274,6 +287,7 @@ object FinalOverrideRule extends MarkerRule:
 // reflects an AI tendency to over-document mechanical steps.
 // Fires when ≥2 for-comprehensions exist and ≥50% of generators have a preceding comment.
 object ForComprehensionCommentRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.2", "Comment on every for-comprehension step", DetectionLevel.Syntactic, 0.70)
 
@@ -314,6 +328,7 @@ object ForComprehensionCommentRule extends MarkerRule:
 // A high ratio of wildcard-bearing matches signals AI output.
 // Fires when ≥4 matches exist and ≥70% carry a wildcard arm.
 object ExhaustiveMatchEverywhereRule extends MarkerRule:
+  override def perFileApplicable: Boolean = true
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.3", "Wildcard case in every match expression", DetectionLevel.Syntactic, 0.60)
 

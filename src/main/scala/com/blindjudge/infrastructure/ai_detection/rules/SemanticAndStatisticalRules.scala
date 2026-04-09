@@ -14,7 +14,7 @@ import zio.ZIO
 
 object ForkWithoutSupervisionRule extends MarkerRule:
   override val definition: MarkerDefinition =
-    MarkerDefinition("M-3.3", "ZIO fork without join/await supervision", DetectionLevel.Structural, 0.90)
+    MarkerDefinition("M-3.3", "ZIO fork without join/await supervision", DetectionLevel.Semantic, 0.90)
 
   override def evaluate(context: AnalysisContext): UIO[Option[RuleEvaluation]] =
     ZIO.succeed {
@@ -450,3 +450,18 @@ object RuleCatalog:
     GitTemporalCoherenceRule,
     FileSizeDispersionRule
   )
+
+  def configured(config: com.blindjudge.infrastructure.config.MetricsConfig): Vector[MarkerRule] =
+    all.filter { rule =>
+      config.rules.get(rule.definition.id).forall(_.enabled)
+    }.map { rule =>
+      config.rules.get(rule.definition.id).flatMap(_.weight) match
+        case Some(w) => WeightOverrideRule(rule, w)
+        case None    => rule
+    }
+
+private final class WeightOverrideRule(delegate: MarkerRule, overrideWeight: Double) extends MarkerRule:
+  override val definition: MarkerDefinition =
+    delegate.definition.copy(weight = overrideWeight)
+  override def evaluate(context: AnalysisContext): UIO[Option[RuleEvaluation]] =
+    delegate.evaluate(context).map(_.map(_.copy(definition = definition)))
