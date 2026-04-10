@@ -15,6 +15,7 @@ lazy val root = project
       "com.typesafe" % "config" % "1.4.3",
       "dev.zio" %% "zio-test" % "2.0.22" % Test,
       "dev.zio" %% "zio-test-sbt" % "2.0.22" % Test,
+      "org.typelevel" %% "cats-core" % "2.12.0",
       "org.scalacheck" %% "scalacheck" % "1.18.1" % Test
     ),
     testFrameworks += new TestFramework("zio.test.sbt.ZTestFramework"),

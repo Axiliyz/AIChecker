@@ -61,38 +61,51 @@ final case class AppConfig(
 )
 
 object AppConfig:
-  import zio.{Task, ZIO, ZLayer}
+  import cats.data.Validated
+  import cats.data.ValidatedNec
+  import cats.syntax.apply.*
+  import zio.{IO, ZIO}
 
-  val load: Task[AppConfig] = ZIO.attempt {
-    val config = ConfigFactory.load().getConfig("ai-detector")
-    val appConfig = AppConfig(
-      repositoryCacheDir = Path.of(config.getString("repository-cache-dir")),
-      analysis = AnalysisConfig(
-        maxFiles = config.getConfig("analysis").getInt("max-files"),
-        maxFileSizeBytes = config.getConfig("analysis").getLong("max-file-size-bytes"),
-        parallelism = config.getConfig("analysis").getInt("parallelism")
-      ),
-      thresholds = ThresholdConfig(
-        likelyAi = config.getConfig("thresholds").getDouble("likely-ai"),
-        ambiguous = config.getConfig("thresholds").getDouble("ambiguous")
-      ),
-      metrics = loadMetrics(config)
-    )
-    validate(appConfig)
-    appConfig
-  }
+  val load: IO[String, AppConfig] = ZIO
+    .attempt {
+      val config = ConfigFactory.load().getConfig("ai-detector")
+      AppConfig(
+        repositoryCacheDir = Path.of(config.getString("repository-cache-dir")),
+        analysis = AnalysisConfig(
+          maxFiles = config.getConfig("analysis").getInt("max-files"),
+          maxFileSizeBytes = config.getConfig("analysis").getLong("max-file-size-bytes"),
+          parallelism = config.getConfig("analysis").getInt("parallelism")
+        ),
+        thresholds = ThresholdConfig(
+          likelyAi = config.getConfig("thresholds").getDouble("likely-ai"),
+          ambiguous = config.getConfig("thresholds").getDouble("ambiguous")
+        ),
+        metrics = loadMetrics(config)
+      )
+    }
+    .mapError(_.getMessage)
+    .flatMap { appConfig =>
+      // Cats Validated: accumulates ALL config errors before failing, instead of short-circuiting at the first
+      validate(appConfig) match
+        case Validated.Valid(cfg)      => ZIO.succeed(cfg)
+        case Validated.Invalid(errors) => ZIO.fail(errors.toList.mkString("\n"))
+    }
 
-  private def validate(config: AppConfig): Unit =
-    require(
+  /** Cats Validated: accumulates all validation errors (vs. fail-fast require) */
+  private def validate(config: AppConfig): ValidatedNec[String, AppConfig] =
+    val thresholdsV = Validated.condNec(
       config.thresholds.likelyAi > config.thresholds.ambiguous,
+      (),
       s"likelyAi (${config.thresholds.likelyAi}) must be greater than ambiguous (${config.thresholds.ambiguous})"
     )
     val lw = config.metrics.levelWeights
     val allWeights = Vector(lw.lexical, lw.syntactic, lw.structural, lw.semantic, lw.statistical)
-    require(
+    val weightsV = Validated.condNec(
       allWeights.forall(w => w >= 0.0 && w <= 1.0),
+      (),
       s"All level weights must be in [0, 1], got: $allWeights"
     )
+    (thresholdsV, weightsV).mapN((_, _) => config)
 
   private def loadMetrics(config: Config): MetricsConfig =
     if !config.hasPath("metrics") then MetricsConfig.default

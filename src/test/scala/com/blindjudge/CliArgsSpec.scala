@@ -72,4 +72,26 @@ object CliArgsSpec extends ZIOSpecDefault:
         val result = CliArgs.parse(List("--repo-url", "https://gitlab.com/owner/repo"))
         assertTrue(result.isLeft)
       }
+    ),
+    suite("--html flag")(
+      test("--html without path sets htmlOut to Some(\"\")") {
+        val result = CliArgs.parse(List("--local-path", "/tmp/repo", "--html"))
+        assertTrue(result.isRight, result.toOption.get.htmlOut == Some(""))
+      },
+      test("--html with explicit path sets htmlOut to Some(path)") {
+        val result = CliArgs.parse(List("--local-path", "/tmp/repo", "--html", "out.html"))
+        assertTrue(result.isRight, result.toOption.get.htmlOut == Some("out.html"))
+      },
+      test("no --html flag leaves htmlOut as None") {
+        val result = CliArgs.parse(List("--local-path", "/tmp/repo"))
+        assertTrue(result.isRight, result.toOption.get.htmlOut == None)
+      },
+      test("--html can appear before --local-path") {
+        val result = CliArgs.parse(List("--html", "report.html", "--local-path", "/tmp/repo"))
+        assertTrue(result.isRight, result.toOption.get.htmlOut == Some("report.html"))
+      },
+      test("--html and --json can be combined") {
+        val result = CliArgs.parse(List("--local-path", "/tmp/repo", "--html", "--json"))
+        assertTrue(result.isRight, result.toOption.get.htmlOut == Some(""), result.toOption.get.json == true)
+      }
     )

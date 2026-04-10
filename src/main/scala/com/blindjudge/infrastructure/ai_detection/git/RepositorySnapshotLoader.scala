@@ -8,6 +8,7 @@ import com.blindjudge.infrastructure.config.AnalysisConfig
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import com.blindjudge.infrastructure.syntax.zioIsBifunctorMonad
 import scala.jdk.CollectionConverters.*
 import zio.IO
 import zio.ZIO
@@ -15,7 +16,7 @@ import zio.ZIO
 final class RepositorySnapshotLoader(
   config: AnalysisConfig,
   gitMetadataReader: GitMetadataReader
-) extends SnapshotLoaderPort:
+) extends SnapshotLoaderPort[[E, A] =>> IO[E, A]]:
   private val ExcludedDirs = Set(".git", "target", ".bloop", ".metals", ".idea", "node_modules")
 
   def load(root: Path): IO[DetectionError, RepositorySnapshot] =

@@ -12,9 +12,23 @@ import zio.ZIO
 
 final class ScalaMetaAnalyzer(config: AnalysisConfig):
   def buildContext(snapshot: RepositorySnapshot): UIO[AnalysisContext] =
-    ZIO.foreachPar(snapshot.scalaFiles)(file => ZIO.succeed(parseFile(file))).withParallelism(config.parallelism).map(files =>
-      AnalysisContext(snapshot, files)
-    )
+    ZIO.foreachPar(snapshot.scalaFiles)(file => ZIO.succeed(parseFile(file))).withParallelism(config.parallelism).map { files =>
+      // Single-pass index: parent-type name → count of classes/objects that extend it.
+      // Used by TraitImplementationRatioRule and DeadAbstractionRule to avoid repeated O(traits × files × nodes) traversals.
+      val traitImplementations: Map[String, Int] =
+        files
+          .flatMap(_.tree.toVector)
+          .flatMap { tree =>
+            TreeTraversal.collect(tree) {
+              case c: Defn.Class  => c.templ.inits.map(i => i.tpe.syntax.split("""[\[\(]""").head.trim.split('.').last)
+              case o: Defn.Object => o.templ.inits.map(i => i.tpe.syntax.split("""[\[\(]""").head.trim.split('.').last)
+            }.flatten
+          }
+          .groupBy(identity)
+          .view.mapValues(_.size)
+          .toMap
+      AnalysisContext(snapshot, files, traitImplementations)
+    }
 
   private def parseFile(file: com.blindjudge.domain.model.SourceFile): ParsedScalaFile =
     val dialect = if file.relativePath.endsWith(".sc") then dialects.Scala3.withAllowToplevelTerms(true) else dialects.Scala3

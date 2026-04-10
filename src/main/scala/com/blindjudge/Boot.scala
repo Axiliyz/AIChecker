@@ -5,6 +5,7 @@ import com.blindjudge.domain.error.DetectionError
 import com.blindjudge.domain.model.AIDetectionResult
 import com.blindjudge.domain.model.RepositorySource
 import com.blindjudge.infrastructure.ai_detection.JsonCodecs.given
+import com.blindjudge.infrastructure.ai_detection.RuleEngineAdapter
 import com.blindjudge.infrastructure.ai_detection.analysis.ScalaMetaAnalyzer
 import com.blindjudge.infrastructure.ai_detection.git.GitMetadataReader
 import com.blindjudge.infrastructure.ai_detection.git.RepositoryMaterializer
@@ -27,7 +28,7 @@ import zio.ZIOAppDefault
 object Boot extends ZIOAppDefault:
   override def run =
     AppConfig.load
-      .mapError(e => DetectionError.InvalidInput(s"Failed to load config: ${e.getMessage}"))
+      .mapError(e => DetectionError.InvalidInput(s"Failed to load config: $e"))
       .flatMap { config =>
         val service = buildService(config)
         getArgs.map(_.toList).flatMap { args =>
@@ -51,12 +52,12 @@ object Boot extends ZIOAppDefault:
       .catchAll(error => Console.printLineError(TextReportRenderer.renderError(error)).orDie.as(ExitCode.failure))
 
   private def buildService(config: AppConfig): AIDetectionService =
+    val rules = RuleCatalog.configured(config.metrics)
     new AIDetectionService(
       repositoryMaterializer = new RepositoryMaterializer(config),
-      snapshotLoader = new RepositorySnapshotLoader(config.analysis, new GitMetadataReader),
-      scalaMetaAnalyzer = new ScalaMetaAnalyzer(config.analysis),
-      rules = RuleCatalog.configured(config.metrics),
-      config = config
+      snapshotLoader         = new RepositorySnapshotLoader(config.analysis, new GitMetadataReader),
+      ruleEngine             = new RuleEngineAdapter(new ScalaMetaAnalyzer(config.analysis), rules, config.analysis.parallelism),
+      config                 = config
     )
 
   // ---------- single-project mode -------------------------------------------

@@ -10,10 +10,11 @@ import java.nio.file.Path
 import java.security.MessageDigest
 import org.eclipse.jgit.api.Git
 
+import com.blindjudge.infrastructure.syntax.zioIsBifunctorMonad
 import zio.IO
 import zio.ZIO
 
-final class RepositoryMaterializer(config: AppConfig) extends RepositoryMaterializerPort:
+final class RepositoryMaterializer(config: AppConfig) extends RepositoryMaterializerPort[[E, A] =>> IO[E, A]]:
   def materialize(source: RepositorySource): IO[DetectionError, Path] =
     source match
       case RepositorySource.Local(path) => validateLocalRepository(path)
