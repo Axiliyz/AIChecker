@@ -23,22 +23,19 @@ final case class LevelWeightsConfig(
   lexical: Double,
   syntactic: Double,
   structural: Double,
-  semantic: Double,
   statistical: Double
 ):
   def weightFor(level: DetectionLevel): Double = level match
     case DetectionLevel.Lexical     => lexical
     case DetectionLevel.Syntactic   => syntactic
     case DetectionLevel.Structural  => structural
-    case DetectionLevel.Semantic    => semantic
     case DetectionLevel.Statistical => statistical
 
 object LevelWeightsConfig:
   val default: LevelWeightsConfig = LevelWeightsConfig(
-    lexical     = 0.10,
+    lexical     = 0.20,
     syntactic   = 0.25,
-    structural  = 0.35,
-    semantic    = 0.20,
+    structural  = 0.45,
     statistical = 0.10
   )
 

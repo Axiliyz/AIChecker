@@ -59,15 +59,14 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
           for result <- ScoreAggregator.aggregate(rules, evaluations, defaultThresholds).provide(defaultLayer)
           yield assertTrue(result.overallScore >= 0.95)
         },
-        test("level scores map contains all five levels") {
+        test("level scores map contains all four levels") {
           val rules = Vector(dummyDef("A", DetectionLevel.Lexical, 1.0))
           for result <- ScoreAggregator.aggregate(rules, Vector.empty, defaultThresholds).provide(defaultLayer)
           yield assertTrue(
-            result.levelScores.size == 5,
+            result.levelScores.size == 4,
             result.levelScores.contains(DetectionLevel.Lexical),
             result.levelScores.contains(DetectionLevel.Syntactic),
             result.levelScores.contains(DetectionLevel.Structural),
-            result.levelScores.contains(DetectionLevel.Semantic),
             result.levelScores.contains(DetectionLevel.Statistical)
           )
         }

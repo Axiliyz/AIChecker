@@ -4,14 +4,14 @@
 
 ## Что делает
 
-BlindJudge анализирует Scala-репозиторий по **32 эвристическим правилам** на 5 уровнях детекции и выдаёт вероятность AI-генерации (0–100%) с пояснением и per-file breakdown.
+BlindJudge анализирует Scala-репозиторий по **32 эвристическим правилам** на 4 уровнях детекции и выдаёт вероятность AI-генерации (0–100%) с пояснением и per-file breakdown.
 
 **Пример вывода:**
 ```
 AI score: 78%
 Confidence: 72%
 Explanation: Высокая вероятность AI-генерации. Ключевые маркеры: M-1.4 (95%), M-0.1 (90%), M-3.3 (85%).
-Level scores: Lexical=0.65, Syntactic=0.82, Structural=0.71, Semantic=0.55, Statistical=0.40
+Level scores: Lexical=0.65, Syntactic=0.82, Structural=0.71, Statistical=0.40
 Markers:
   - M-1.4: Boot.scala:5 implicit val serviceLayer: ZLayer[...]
   - M-0.1: Main.scala:1 // ===========================================
@@ -137,14 +137,13 @@ Boot (entrypoint)
 
 ## Система правил
 
-32 правила сгруппированы в 5 уровней детекции. Каждый уровень вносит свою долю в итоговый скор:
+32 правила сгруппированы в 4 уровня детекции. Каждый уровень вносит свою долю в итоговый скор:
 
 | Уровень | Вес | Правил | Что детектирует | Примеры |
 |---------|-----|--------|-----------------|---------|
-| **Lexical** | 0.10 | 9 | Паттерны в тексте/комментариях | Section delimiters (`// ====`), комментарий перед каждым методом, placeholder-значения, UPPER_CASE константы |
-| **Syntactic** | 0.25 | 12 | Конструкции языка | Scala 2 синтаксис в Scala 3 проекте (`implicit`, `extends App`), explicit `return`, `throw new`, `if (cond)` вместо `if cond` |
-| **Structural** | 0.35 | 6 | Архитектурные паттерны | Trait:Impl = 1:2 (Live + Test), companion object с ZLayer + given + factory, dead абстракции, unused sealed subtypes |
-| **Semantic** | 0.20 | 4 | Смысловые аномалии | `import cats` в ZIO-проекте, симметричные JSON-кодеки с неиспользуемым направлением, fork без supervision |
+| **Lexical** | 0.20 | 11 | Паттерны в тексте/комментариях | Section delimiters (`// ====`), комментарий перед каждым методом, placeholder-значения, UPPER_CASE константы, `import cats` в ZIO-проекте, прямое чтение `sys.env` при наличии `application.conf` |
+| **Syntactic** | 0.25 | 11 | Конструкции языка | Scala 2 синтаксис в Scala 3 проекте (`implicit`, `extends App`), explicit `return`, `throw new`, `if (cond)` вместо `if cond` |
+| **Structural** | 0.45 | 8 | Архитектурные паттерны | Trait:Impl = 1:2 (Live + Test), companion object с ZLayer + given + factory, dead абстракции, unused sealed subtypes, симметричные JSON-кодеки с неиспользуемым направлением, fork без supervision |
 | **Statistical** | 0.10 | 2 | Статистические метрики | Энтропия идентификаторов, сжатая git-история (4+ коммита за 1 час) |
 
 ### Почему эти правила
@@ -170,10 +169,9 @@ ai-detector {
 
   metrics {
     level-weights {
-      lexical     = 0.10
+      lexical     = 0.20
       syntactic   = 0.25
-      structural  = 0.35
-      semantic    = 0.20
+      structural  = 0.45
       statistical = 0.10
     }
 
@@ -261,7 +259,7 @@ ai-detector {
 ```json
 {
   "overallScore": 0.78,
-  "levelScores": { "1": 0.65, "2": 0.82, "3": 0.71, "4": 0.55, "5": 0.40 },
+  "levelScores": { "1": 0.65, "2": 0.82, "3": 0.71, "4": 0.40 },
   "markers": [
     { "id": "M-1.4", "name": "Scala 2 syntax inside Scala 3 codebase", "level": 2, "evidence": "Boot.scala:5 implicit", "weight": 0.95, "aiProbability": 0.95 }
   ],

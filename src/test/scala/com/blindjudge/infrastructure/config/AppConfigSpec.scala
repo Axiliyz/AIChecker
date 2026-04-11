@@ -32,7 +32,6 @@ object AppConfigSpec extends ZIOSpecDefault:
             lw.lexical > 0.0,
             lw.syntactic > 0.0,
             lw.structural > 0.0,
-            lw.semantic > 0.0,
             lw.statistical > 0.0
           )
       },
@@ -43,21 +42,19 @@ object AppConfigSpec extends ZIOSpecDefault:
       test("LevelWeightsConfig.default has expected hardcoded values") {
         val lw = LevelWeightsConfig.default
         assertTrue(
-          lw.lexical == 0.10,
+          lw.lexical == 0.20,
           lw.syntactic == 0.25,
-          lw.structural == 0.35,
-          lw.semantic == 0.20,
+          lw.structural == 0.45,
           lw.statistical == 0.10
         )
       },
       test("weightFor returns correct values") {
-        val lw = LevelWeightsConfig(0.1, 0.2, 0.3, 0.4, 0.5)
+        val lw = LevelWeightsConfig(0.1, 0.2, 0.3, 0.4)
         assertTrue(
           lw.weightFor(DetectionLevel.Lexical) == 0.1,
           lw.weightFor(DetectionLevel.Syntactic) == 0.2,
           lw.weightFor(DetectionLevel.Structural) == 0.3,
-          lw.weightFor(DetectionLevel.Semantic) == 0.4,
-          lw.weightFor(DetectionLevel.Statistical) == 0.5
+          lw.weightFor(DetectionLevel.Statistical) == 0.4
         )
       }
     )

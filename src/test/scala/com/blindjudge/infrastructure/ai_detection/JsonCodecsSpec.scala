@@ -28,7 +28,6 @@ object JsonCodecsSpec extends ZIOSpecDefault:
             DetectionLevel.Lexical -> 0.9,
             DetectionLevel.Syntactic -> 0.8,
             DetectionLevel.Structural -> 0.7,
-            DetectionLevel.Semantic -> 0.6,
             DetectionLevel.Statistical -> 0.5
           ),
           markers = List(

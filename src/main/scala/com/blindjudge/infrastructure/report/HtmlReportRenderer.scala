@@ -351,8 +351,8 @@ function filterTable() {
 function openModal(r) {
   const pct = Math.round(r.score * 100);
   const color = r.score >= 0.70 ? '#ef4444' : r.score >= 0.40 ? '#f59e0b' : '#22c55e';
-  const levelNames = {1:'Lexical',2:'Syntactic',3:'Structural',4:'Semantic',5:'Statistical'};
-  const levelColors = {1:'#818cf8',2:'#60a5fa',3:'#34d399',4:'#f472b6',5:'#fb923c'};
+  const levelNames = {1:'Lexical',2:'Syntactic',3:'Structural',4:'Statistical'};
+  const levelColors = {1:'#818cf8',2:'#60a5fa',3:'#34d399',4:'#fb923c'};
 
   const levelsHtml = Object.entries(r.levels || {}).map(([k,v]) => {
     const lp = Math.round(v * 100);
@@ -487,13 +487,11 @@ buildRows(sorted);
 
   private val LevelNames  = Map(
     DetectionLevel.Lexical -> "Lexical", DetectionLevel.Syntactic -> "Syntactic",
-    DetectionLevel.Structural -> "Structural", DetectionLevel.Semantic -> "Semantic",
-    DetectionLevel.Statistical -> "Statistical"
+    DetectionLevel.Structural -> "Structural", DetectionLevel.Statistical -> "Statistical"
   )
   private val LevelColors = Map(
     DetectionLevel.Lexical -> "#818cf8", DetectionLevel.Syntactic -> "#60a5fa",
-    DetectionLevel.Structural -> "#34d399", DetectionLevel.Semantic -> "#f472b6",
-    DetectionLevel.Statistical -> "#fb923c"
+    DetectionLevel.Structural -> "#34d399", DetectionLevel.Statistical -> "#fb923c"
   )
 
   private def scoreColor(score: Double): String =

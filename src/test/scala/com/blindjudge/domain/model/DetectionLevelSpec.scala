@@ -8,9 +8,9 @@ import zio.test.test
 object DetectionLevelSpec extends ZIOSpecDefault:
   override def spec =
     suite("DetectionLevel")(
-      test("indices are sequential from 1 to 5") {
+      test("indices are sequential from 1 to 4") {
         val indices = DetectionLevel.values.map(_.index).sorted.toVector
-        assertTrue(indices == Vector(1, 2, 3, 4, 5))
+        assertTrue(indices == Vector(1, 2, 3, 4))
       },
       test("contains expected levels") {
         val names = DetectionLevel.values.map(_.toString).toSet
@@ -18,7 +18,6 @@ object DetectionLevelSpec extends ZIOSpecDefault:
           names.contains("Lexical"),
           names.contains("Syntactic"),
           names.contains("Structural"),
-          names.contains("Semantic"),
           names.contains("Statistical")
         )
       }

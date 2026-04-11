@@ -45,7 +45,7 @@ object AppConfigLoader:
       s"likelyAi (${config.thresholds.likelyAi}) must be greater than ambiguous (${config.thresholds.ambiguous})"
     )
     val lw = config.metrics.levelWeights
-    val allWeights = Vector(lw.lexical, lw.syntactic, lw.structural, lw.semantic, lw.statistical)
+    val allWeights = Vector(lw.lexical, lw.syntactic, lw.structural, lw.statistical)
     val weightsV = Validated.condNec(
       allWeights.forall(w => w >= 0.0 && w <= 1.0),
       (),
@@ -62,10 +62,9 @@ object AppConfigLoader:
         else
           val lw = mc.getConfig("level-weights")
           LevelWeightsConfig(
-            lexical = if lw.hasPath("lexical") then lw.getDouble("lexical") else 0.10,
+            lexical = if lw.hasPath("lexical") then lw.getDouble("lexical") else 0.20,
             syntactic = if lw.hasPath("syntactic") then lw.getDouble("syntactic") else 0.25,
-            structural = if lw.hasPath("structural") then lw.getDouble("structural") else 0.35,
-            semantic = if lw.hasPath("semantic") then lw.getDouble("semantic") else 0.20,
+            structural = if lw.hasPath("structural") then lw.getDouble("structural") else 0.45,
             statistical = if lw.hasPath("statistical") then lw.getDouble("statistical") else 0.10
           )
       val rules =

@@ -14,7 +14,7 @@ import scala.util.matching.Regex
 
 object ForkWithoutSupervisionRule extends MarkerRule:
   override val definition: MarkerDefinition =
-    MarkerDefinition("M-3.3", "ZIO fork without join/await supervision", DetectionLevel.Semantic, 0.90)
+    MarkerDefinition("M-3.3", "ZIO fork without join/await supervision", DetectionLevel.Structural, 0.90)
 
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val fileSummaries = context.parsedFiles.flatMap { file =>
@@ -43,7 +43,7 @@ object ForkWithoutSupervisionRule extends MarkerRule:
 
 object EnvConfigWithApplicationConfRule extends MarkerRule:
   override val definition: MarkerDefinition =
-    MarkerDefinition("M-3.4", "Reads environment directly despite application.conf", DetectionLevel.Semantic, 0.65)
+    MarkerDefinition("M-3.4", "Reads environment directly despite application.conf", DetectionLevel.Lexical, 0.65)
 
   private val Pattern = raw".*(sys\.env\.getOrElse|System\.getenv).*".r
 
@@ -177,7 +177,7 @@ object BlockCommentWithCodeRule extends MarkerRule:
 // Disable it via config (rules.M-3.1.enabled = false) for FP-library assignments.
 object FunctionalLibraryImportRule extends MarkerRule:
   override val definition: MarkerDefinition =
-    MarkerDefinition("M-3.1", "Non-curriculum FP library (cats/scalaz) import", DetectionLevel.Semantic, 0.85)
+    MarkerDefinition("M-3.1", "Non-curriculum FP library (cats/scalaz) import", DetectionLevel.Lexical, 0.85)
 
   private val Pattern = raw"^\s*import\s+(cats|scalaz)\b.*".r
 
@@ -362,7 +362,7 @@ object DeadAbstractionRule extends MarkerRule:
 // AND one serialisation direction (toJson / fromJson) is never called anywhere.
 object SymmetricCodecRule extends MarkerRule:
   override val definition: MarkerDefinition =
-    MarkerDefinition("M-3.2", "Symmetric JSON codec pair with one unused direction", DetectionLevel.Semantic, 0.65)
+    MarkerDefinition("M-3.2", "Symmetric JSON codec pair with one unused direction", DetectionLevel.Structural, 0.65)
 
   private val DecoderPat = raw"given\s+(?:\w+\s*:\s*)?JsonDecoder\[(\w+)\].*".r
   private val EncoderPat = raw"given\s+(?:\w+\s*:\s*)?JsonEncoder\[(\w+)\].*".r
