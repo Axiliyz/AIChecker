@@ -246,6 +246,260 @@ ai-detector {
 - **Docker** — удобно для CI, но оверкилл для CLI-утилиты.
 - **Coursier / Scala CLI** — удобная дистрибуция, но требует настройки публикации.
 
+## Применённые функциональные паттерны
+
+В проекте последовательно применяются концепции функционального программирования — каждая там, где она решает конкретную задачу, а не ради демонстрации.
+
+### IO Monad — `ZIO[R, E, A]`
+
+**Где**: все порты и сервисы: [AIDetectionPort.scala](src/main/scala/com/blindjudge/domain/ports/AIDetectionPort.scala), [RuleEnginePort.scala](src/main/scala/com/blindjudge/domain/ports/RuleEnginePort.scala), [RepositoryMaterializerPort.scala](src/main/scala/com/blindjudge/domain/ports/RepositoryMaterializerPort.scala), [Boot.scala](src/main/scala/com/blindjudge/Boot.scala).
+
+```scala
+// domain/ports/AIDetectionPort.scala
+def analyze(source: RepositorySource): IO[DetectionError, AIDetectionResult]
+```
+
+**Зачем**: `IO[E, A]` — это «отложенное вычисление с типизированной ошибкой». Само по себе значение `IO[DetectionError, AIDetectionResult]` — это описание эффекта, не его запуск. Это даёт три свойства:
+1. **Контроль над побочными эффектами** — клонирование репозитория, чтение файлов, запись HTML не «протекают» в чистую логику. Функция с сигнатурой `def score(ctx: AnalysisContext): Double` гарантированно не делает IO.
+2. **Типизированные ошибки** — `DetectionError` в типе заставляет обработать ошибку явно; компилятор не даст проигнорировать.
+3. **Structured concurrency** — `ZIO.foreachPar` запускает 32 правила параллельно; при ошибке одного остальные прерываются автоматически, без утечки потоков.
+
+**Альтернативы и почему они хуже**:
+
+| Подход | Проблема |
+|--------|----------|
+| `throws` / исключения | Ошибка не в типе сигнатуры — компилятор не требует обработки, `DetectionError` становится скрытым контракт |
+| `Try[A]` | Нет разделения типа ошибки и значения (`Try[A]` = `Success[A] | Failure[Throwable]`); ошибка всегда `Throwable`, нельзя выразить доменные ошибки |
+| `Future[A]` | Запускается немедленно при создании — нет ленивости, нет referential transparency; ошибка опять `Throwable` |
+| `Either[DetectionError, A]` | Нет эффектной системы: не выражает IO, нет параллелизма, нет structured concurrency |
+
+---
+
+### Reader Monad — `ZIO.serviceWith` / `ZLayer`
+
+**Где**: [ScoreAggregator.scala](src/main/scala/com/blindjudge/application/service/ScoreAggregator.scala), [AIDetectionService.scala](src/main/scala/com/blindjudge/application/service/AIDetectionService.scala).
+
+```scala
+// application/service/ScoreAggregator.scala
+def aggregate(...): ZIO[LevelWeightsConfig, Nothing, AIDetectionResult] =
+  ZIO.serviceWith[LevelWeightsConfig] { levelWeights =>
+    aggregatePure(rules, evaluations, thresholds, levelWeights, perFileResults)
+  }
+```
+
+**Зачем**: Reader Monad — это функция `R => A`, завёрнутая в монаду. В ZIO роль Reader играет `R`-параметр: `ZIO[LevelWeightsConfig, ...]` означает «для вычисления нужен `LevelWeightsConfig`». `ZIO.serviceWith` = `Reader.ask`, `ZLayer.provide` = `Reader.run(env)`. Это позволяет:
+- не «сверлить» конфиг через аргументы всех промежуточных функций;
+- зависимости видны в типе, а не в документации;
+- в тестах подставить другой `LevelWeightsConfig` через `ZLayer.succeed(testConfig)` без рефлексии.
+
+**Альтернативы и почему они хуже**:
+
+| Подход | Проблема |
+|--------|----------|
+| Глобальный `object Config` | Неявная зависимость, невидимая в сигнатуре; сложно подменить в тестах; thread-safety под вопросом |
+| Явный параметр во все функции | Signature pollution: каждая функция принимает `config: LevelWeightsConfig`, даже если сама не использует, а только передаёт дальше |
+| `implicit config: LevelWeightsConfig` | Implicit scope в Scala 2 — запутанные правила разрешения; `given` в Scala 3 лучше, но всё равно не выражает «эффект» в возвращаемом типе |
+| Spring/Guice DI | Reflection, runtime ошибки ("bean not found"), несовместимость с ZIO-стилем |
+
+---
+
+### Writer Monad — `WriterT[Option, Vector[String], Double]`
+
+**Где**: [MarkerRule.scala](src/main/scala/com/blindjudge/infrastructure/ai_detection/rules/MarkerRule.scala), [LexicalRules.scala](src/main/scala/com/blindjudge/infrastructure/ai_detection/rules/LexicalRules.scala), [SyntacticRules.scala](src/main/scala/com/blindjudge/infrastructure/ai_detection/rules/SyntacticRules.scala) и другие файлы правил.
+
+```scala
+// infrastructure/ai_detection/rules/MarkerRule.scala
+type EvidenceWriter[A] = WriterT[Option, Vector[String], A]
+
+// Сигнатура каждого правила
+def evaluatePure(context: AnalysisContext): EvidenceWriter[Double]
+
+// Примитивы для for-comprehension
+val silent: EvidenceWriter[Double]         = WriterT(None)
+def tell(msg: String): EvidenceWriter[Unit]    = WriterT(Some((Vector(msg), ())))
+def guard(cond: Boolean): EvidenceWriter[Unit] = WriterT(Option.when(cond)((Vector.empty, ())))
+```
+
+**Зачем**: каждое правило детекции делает две вещи одновременно — вычисляет вероятность AI и накапливает строки-доказательства (evidence). Writer Monad кодирует это в типе: `WriterT[Option, Vector[String], Double]` = «может не сработать (`Option`) + накапливает лог (`Vector[String]`) + возвращает вероятность (`Double`)».
+
+Вложенный `Option` как внешний функтор реализует short-circuit: при `guard(false)` вся цепочка немедленно становится `None` без вычисления хвоста. Это важно — правило «не сработало» семантически отличается от «сработало с вероятностью 0».
+
+```scala
+// Пример правила (LexicalRules.scala) — чистый for-comprehension
+for
+  _ <- MarkerRule.guard(probability > 0.0)
+  _ <- evidence.traverse_(MarkerRule.tell)  // накопить все доказательства
+yield probability
+```
+
+**Альтернативы и почему они хуже**:
+
+| Подход | Проблема |
+|--------|----------|
+| Изменяемый `ArrayBuffer` для evidence | Side effect в чистой функции; функция перестаёт быть referentially transparent; тесты зависят от порядка |
+| Вернуть кортеж `(Double, Vector[String])` | Ручное накопление: каждый шаг должен сам конкатенировать логи предыдущих; нет монадической композиции |
+| `ZIO` с `Ref[Vector[String]]` | Асинхронный overhead для вычисления, которое полностью чистое; правило лишается `evaluatePure` — нельзя тестировать без ZIO-runtime |
+| Вернуть только `Double`, без evidence | Пользователь видит «78% AI», но не видит почему — теряется интерпретируемость, ради которой и строился heuristic-подход |
+
+---
+
+### State Monad — `StateT[Either[String, *], ParseState, A]`
+
+**Где**: [CliArgs.scala](src/main/scala/com/blindjudge/CliArgs.scala).
+
+```scala
+// CliArgs.scala
+private case class ParseState(json: Boolean, html: Option[String], source: Option[RepositorySource])
+private type EitherStr[A] = Either[String, A]
+private type Parser[A]    = StateT[EitherStr, ParseState, A]
+
+private def setSource(source: RepositorySource): Parser[Unit] =
+  StateT.modify(_.copy(source = Some(source)))
+
+// Рекурсивный парсер аргументов
+def parse(args: List[String]): Parser[Unit] = args match
+  case Nil               => StateT.pure(())
+  case "--json" :: rest  => StateT.modify(_.copy(json = true)).flatMap(_ => parse(rest))
+  ...
+```
+
+**Зачем**: парсинг CLI-аргументов — это пошаговое накопление состояния (`ParseState`) с возможностью ошибки (дубль `--local-path`, невалидный GitHub URL, неизвестный флаг). State Monad выражает это явно в типе:
+- `StateT[F, S, A]` = «функция `S => F[(S, A)]`» — берёт старое состояние, возвращает новое состояние и результат в контексте эффекта `F`
+- `F = Either[String, *]` обеспечивает fail-fast: при первой ошибке парсинг прекращается
+- Состояние не передаётся вручную — монада «нижет» его между шагами
+
+**Альтернативы и почему они хуже**:
+
+| Подход | Проблема |
+|--------|----------|
+| `var state = ParseState(...)` + цикл | Изменяемое состояние; функция `parse` больше не чистая; сложнее тестировать |
+| Рекурсия с явным параметром `parse(args, state)` | Работает, но монотонно: каждый шаг вручную передаёт обновлённое состояние; нет composability — шаги нельзя комбинировать через `flatMap` |
+| Библиотека `scopt` / `picocli` | Внешняя зависимость ради ~5 флагов; CLI этого проекта прост и не требует reflection-based парсинга |
+| `Either[String, ParseState]` без `StateT` | Пришлось бы вручную «вытаскивать» состояние из `Right`, передавать в следующий шаг, снова оборачивать — это и есть ручная реализация State Monad |
+
+---
+
+### Tagless Final — `BifunctorMonad[F[_, _]]`
+
+**Где**: [domain/syntax/BifunctorMonad.scala](src/main/scala/com/blindjudge/domain/syntax/BifunctorMonad.scala), [infrastructure/syntax/ZioInstances.scala](src/main/scala/com/blindjudge/infrastructure/syntax/ZioInstances.scala).
+
+```scala
+// domain/syntax/BifunctorMonad.scala — абстракция в domain (без зависимости на ZIO)
+trait BifunctorMonad[F[_, _]]:
+  def pure[E, A](a: A): F[E, A]
+  def flatMap[E, A, B](fa: F[E, A])(f: A => F[E, B]): F[E, B]
+  def raiseError[E, A](e: E): F[E, A]
+  def mapError[E1, E2, A](fa: F[E1, A])(f: E1 => E2): F[E2, A]
+
+// infrastructure/syntax/ZioInstances.scala — конкретная реализация через given
+given zioIsBifunctorMonad: BifunctorMonad[[E, A] =>> IO[E, A]] with
+  def pure[E, A](a: A): IO[E, A]                                  = ZIO.succeed(a)
+  def flatMap[E, A, B](fa: IO[E, A])(f: A => IO[E, B]): IO[E, B] = fa.flatMap(f)
+  def raiseError[E, A](e: E): IO[E, A]                            = ZIO.fail(e)
+```
+
+**Зачем**: Tagless Final — паттерн, при котором эффект-тип `F[_, _]` остаётся абстрактным параметром. Domain-слой описывает, *что* нужно сделать (`pure`, `flatMap`, `raiseError`), не зная, *как* это реализовано. Конкретный эффект (ZIO) подставляется через `given`-instance в инфраструктуре.
+
+Главное преимущество в этом проекте — тестируемость без ZIO-runtime: тесты на логику скоринга могут использовать `Either`-реализацию `BifunctorMonad`, которая синхронная и не требует `unsafeRun`.
+
+**Альтернативы и почему они хуже**:
+
+| Подход | Проблема |
+|--------|----------|
+| Хардкодить `ZIO` в domain | Domain-слой прямо зависит от ZIO; нарушается гексагональная архитектура; тесты вынуждены поднимать ZIO-runtime |
+| OOP Template Method (`abstract class` + `override`) | Наследование вместо параметричности; нельзя подставить разные эффекты без создания новой иерархии классов; связывание через extends, а не через тип |
+| Free Monad | Мощнее, но значительно сложнее: интерпретаторы, `Coproduct` алгебр, дополнительный слой косвенности; для этой задачи избыточно |
+| `cats-effect`'s `Async[F]` / `MonadError[F, E]` | Хороший вариант, но `Async[F]` — однопараметрический (`F[A]`), ошибка всегда `Throwable`; `BifunctorMonad[F[_, _]]` точнее выражает ZIO-семантику с типизированными ошибками |
+
+---
+
+### Implicit Evidence (IE) — `given` / type class instances
+
+**Где**: [ZioInstances.scala](src/main/scala/com/blindjudge/infrastructure/syntax/ZioInstances.scala), [domain/syntax/Clampable.scala](src/main/scala/com/blindjudge/domain/syntax/Clampable.scala), [JsonCodecs.scala](src/main/scala/com/blindjudge/infrastructure/ai_detection/JsonCodecs.scala), [AppConfig.scala](src/main/scala/com/blindjudge/infrastructure/config/AppConfig.scala).
+
+```scala
+// domain/syntax/Clampable.scala — type class + given instance
+trait Clampable[A]:
+  def clamp(value: A, min: A, max: A): A
+
+given Clampable[Double] with
+  def clamp(value: Double, min: Double, max: Double): Double =
+    math.max(min, math.min(max, value))
+
+// JsonCodecs.scala — автовывод через given
+given JsonEncoder[DetectedMarker]    = DeriveJsonEncoder.gen[DetectedMarker]
+given JsonEncoder[AIDetectionResult] = DeriveJsonEncoder.gen[AIDetectionResult]
+```
+
+**Зачем**: Implicit Evidence — это доказательство на уровне типов, которое компилятор разрешает автоматически. Два применения в проекте:
+
+1. **`Clampable[A]`** — ad-hoc полиморфизм: поведение «зажать значение в диапазон» задаётся отдельно от типа `Double`, без изменения его определения. Можно добавить `Clampable[Int]` не меняя ни `Int`, ни код, использующий `clamp`.
+
+2. **`JsonEncoder[T]`** — автодеривация: компилятор синтезирует JSON-сериализатор для `AIDetectionResult` из сериализаторов его полей. Добавление поля в case class автоматически попадёт в JSON без ручных изменений.
+
+**Альтернативы и почему они хуже**:
+
+| Подход | Проблема |
+|--------|----------|
+| Явная передача instance (`clamp(score, min, max)(using clampable)`) | Boilerplate: каждый вызов несёт `using`-параметр даже там, где instance единственный и очевидный |
+| Наследование (`class MyScore extends Clampable`) | Тип и поведение связаны намертво; нельзя иметь два варианта `Clampable[Double]` для разных контекстов; нарушает Open/Closed |
+| `match`/`instanceof`-диспетчеризация | Не расширяемо: добавление нового типа требует изменения `match`; компилятор не проверяет полноту |
+| Jackson / Circe вместо zio-json `given` | Reflection-based (Jackson) или отдельные `Encoder`/`Decoder` файлы (Circe без derivation); больше boilerplate, чем `DeriveJsonEncoder.gen` |
+
+---
+
+### Cats — `WriterT`, `StateT`, `Validated`, `traverse_`
+
+**Где**: [MarkerRule.scala](src/main/scala/com/blindjudge/infrastructure/ai_detection/rules/MarkerRule.scala), [CliArgs.scala](src/main/scala/com/blindjudge/CliArgs.scala), [AppConfig.scala](src/main/scala/com/blindjudge/infrastructure/config/AppConfig.scala), все файлы правил.
+
+```scala
+// rules/*.scala — накопление evidence с traverse_
+import cats.syntax.foldable.*
+evidence.traverse_(MarkerRule.tell)  // tell для каждого элемента, не теряя short-circuit
+
+// AppConfig.scala — аккумулирующая валидация конфига
+import cats.data.{Validated, ValidatedNec}
+import cats.syntax.apply.*
+(validateWeights(lexical), validateWeights(syntactic), ...).mapN(LevelWeightsConfig.apply)
+```
+
+**Зачем**: Cats используется точечно — только там, где ZIO не предоставляет нужную абстракцию:
+
+- **`WriterT` / `StateT`** — ZIO намеренно не включает монадные трансформеры (они плохо работают со structured concurrency). Cats предоставляет их для *чистых* вычислений, где ZIO не нужен.
+
+- **`Validated[E, A]` vs `Either[E, A]`** — ключевое различие: `Either` — fail-fast (останавливается на первой ошибке), `Validated` — аккумулирующий (собирает все ошибки). При загрузке конфига нужно сообщить *обо всех* некорректных весах сразу, а не об одном. `ValidatedNec` = `Validated[NonEmptyChain[E], A]` — цепочка ошибок без потери первой.
+
+- **`traverse_`** — `list.traverse_(f)` = «применить `f` к каждому элементу ради эффекта, результат выбросить». Семантически точнее `foreach` (который не монадический) и `map + sequence` (который материализует промежуточную коллекцию).
+
+**Альтернативы и почему они хуже**:
+
+| Подход | Проблема |
+|--------|----------|
+| Scalaz вместо Cats | Дивергировал от стандартного Scala-экосистемы; меньше документации и поддержки; несовместимые type class иерархии |
+| Самописный `WriterT` | Reinventing the wheel: `WriterT` в Cats проверен, покрыт тестами, имеет законы; самописный — источник subtle bag |
+| `Either` вместо `Validated` для конфига | При ошибке первого поля конфига пользователь видит только её; исправляет — видит следующую; итерационный debugging вместо полного отчёта |
+| `foreach` вместо `traverse_` | `foreach` выполняет side effects и не компонуется в монадическую цепочку; нельзя использовать внутри `WriterT` for-comprehension |
+
+---
+
+### Естественные преобразования — `BifunctorMonad` как мост между слоями
+
+**Где**: [ZioInstances.scala](src/main/scala/com/blindjudge/infrastructure/syntax/ZioInstances.scala) реализует `BifunctorMonad` для `IO` — это NT от абстрактного `F[_, _]` к конкретному `IO[E, A]`.
+
+**Зачем**: естественное преобразование (NT) в теории категорий — это морфизм между функторами `F ~> G`, который сохраняет структуру: `(α_A) ∘ F(f) = G(f) ∘ (α_A)`. В коде это выражается как функция `[A] => F[A] => G[A]`, полиморфная по `A`.
+
+Здесь `given zioIsBifunctorMonad` — это именно NT: он устанавливает соответствие между операциями абстрактного `BifunctorMonad[F]` (определённого в domain) и их ZIO-реализациями, не зная ничего о конкретных типах `E` и `A`. Domain остаётся параметрическим по `F`, а инфраструктура подставляет конкретный эффект через `given`-механизм без изменения кода выше по стеку.
+
+**Альтернативы и почему они хуже**:
+
+| Подход | Проблема |
+|--------|----------|
+| Явные адаптеры для каждой операции | `wrapAnalyze(port: AIDetectionPort): ZIOAnalyzePort` — boilerplate для каждого метода; не масштабируется при добавлении операций |
+| Хардкодить ZIO в domain | Domain-слой знает о ZIO; нарушение гексагональной архитектуры; нельзя подставить другой effect system |
+| `cats.arrow.FunctionK` (`~>`) | Стандартный способ NT в Cats, но однопараметрический (`F[A] ~> G[A]`). `BifunctorMonad` — это NT для двухпараметрических функторов `F[E, A] ~> G[E, A]`, что точнее соответствует ZIO с типизированными ошибками |
+
+---
+
 ## Формат вывода
 
 ### Text (по умолчанию)
@@ -280,7 +534,7 @@ ai-detector {
 
 ## Структура проекта
 
-```
+```text
 src/main/scala/com/blindjudge/
 ├── Boot.scala                          # Entry point, CLI, рендеринг
 ├── CliArgs.scala                       # Парсер аргументов командной строки (State Monad)
