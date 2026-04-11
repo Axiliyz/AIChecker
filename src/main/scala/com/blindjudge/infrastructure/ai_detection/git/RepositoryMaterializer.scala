@@ -1,20 +1,18 @@
 package com.blindjudge.infrastructure.ai_detection.git
 
+import com.blindjudge.domain.config.AppConfig
 import com.blindjudge.domain.error.DetectionError
 import com.blindjudge.domain.model.GitHubRepositoryUrl
 import com.blindjudge.domain.model.RepositorySource
 import com.blindjudge.domain.ports.RepositoryMaterializerPort
-import com.blindjudge.infrastructure.config.AppConfig
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import org.eclipse.jgit.api.Git
-
-import com.blindjudge.infrastructure.syntax.zioIsBifunctorMonad
 import zio.IO
 import zio.ZIO
 
-final class RepositoryMaterializer(config: AppConfig) extends RepositoryMaterializerPort[[E, A] =>> IO[E, A]]:
+final class RepositoryMaterializer(config: AppConfig) extends RepositoryMaterializerPort:
   def materialize(source: RepositorySource): IO[DetectionError, Path] =
     source match
       case RepositorySource.Local(path) => validateLocalRepository(path)

@@ -1,71 +1,18 @@
 package com.blindjudge.infrastructure.config
 
-import com.blindjudge.domain.model.DetectionLevel
+import cats.data.Validated
+import cats.data.ValidatedNec
+import cats.syntax.apply.*
+import cats.syntax.foldable.*
+import com.blindjudge.domain.config.*
 import com.typesafe.config.Config
 import com.typesafe.config.ConfigFactory
 import java.nio.file.Path
 import scala.jdk.CollectionConverters.*
+import zio.IO
+import zio.ZIO
 
-final case class AnalysisConfig(
-  maxFiles: Int,
-  maxFileSizeBytes: Long,
-  parallelism: Int
-)
-
-final case class ThresholdConfig(
-  likelyAi: Double,
-  ambiguous: Double
-)
-
-final case class RuleOverride(
-  enabled: Boolean,
-  weight: Option[Double]
-)
-
-final case class LevelWeightsConfig(
-  lexical: Double,
-  syntactic: Double,
-  structural: Double,
-  semantic: Double,
-  statistical: Double
-):
-  def weightFor(level: DetectionLevel): Double = level match
-    case DetectionLevel.Lexical     => lexical
-    case DetectionLevel.Syntactic   => syntactic
-    case DetectionLevel.Structural  => structural
-    case DetectionLevel.Semantic    => semantic
-    case DetectionLevel.Statistical => statistical
-
-object LevelWeightsConfig:
-  val default: LevelWeightsConfig = LevelWeightsConfig(
-    lexical = DetectionLevel.Lexical.weight,
-    syntactic = DetectionLevel.Syntactic.weight,
-    structural = DetectionLevel.Structural.weight,
-    semantic = DetectionLevel.Semantic.weight,
-    statistical = DetectionLevel.Statistical.weight
-  )
-
-final case class MetricsConfig(
-  levelWeights: LevelWeightsConfig,
-  rules: Map[String, RuleOverride]
-)
-
-object MetricsConfig:
-  val default: MetricsConfig = MetricsConfig(LevelWeightsConfig.default, Map.empty)
-
-final case class AppConfig(
-  repositoryCacheDir: Path,
-  analysis: AnalysisConfig,
-  thresholds: ThresholdConfig,
-  metrics: MetricsConfig
-)
-
-object AppConfig:
-  import cats.data.Validated
-  import cats.data.ValidatedNec
-  import cats.syntax.apply.*
-  import zio.{IO, ZIO}
-
+object AppConfigLoader:
   val load: IO[String, AppConfig] = ZIO
     .attempt {
       val config = ConfigFactory.load().getConfig("ai-detector")
@@ -85,7 +32,6 @@ object AppConfig:
     }
     .mapError(_.getMessage)
     .flatMap { appConfig =>
-      // Cats Validated: accumulates ALL config errors before failing, instead of short-circuiting at the first
       validate(appConfig) match
         case Validated.Valid(cfg)      => ZIO.succeed(cfg)
         case Validated.Invalid(errors) => ZIO.fail(errors.toList.mkString("\n"))
@@ -116,11 +62,11 @@ object AppConfig:
         else
           val lw = mc.getConfig("level-weights")
           LevelWeightsConfig(
-            lexical = if lw.hasPath("lexical") then lw.getDouble("lexical") else DetectionLevel.Lexical.weight,
-            syntactic = if lw.hasPath("syntactic") then lw.getDouble("syntactic") else DetectionLevel.Syntactic.weight,
-            structural = if lw.hasPath("structural") then lw.getDouble("structural") else DetectionLevel.Structural.weight,
-            semantic = if lw.hasPath("semantic") then lw.getDouble("semantic") else DetectionLevel.Semantic.weight,
-            statistical = if lw.hasPath("statistical") then lw.getDouble("statistical") else DetectionLevel.Statistical.weight
+            lexical = if lw.hasPath("lexical") then lw.getDouble("lexical") else 0.10,
+            syntactic = if lw.hasPath("syntactic") then lw.getDouble("syntactic") else 0.25,
+            structural = if lw.hasPath("structural") then lw.getDouble("structural") else 0.35,
+            semantic = if lw.hasPath("semantic") then lw.getDouble("semantic") else 0.20,
+            statistical = if lw.hasPath("statistical") then lw.getDouble("statistical") else 0.10
           )
       val rules =
         if !mc.hasPath("rules") then Map.empty[String, RuleOverride]

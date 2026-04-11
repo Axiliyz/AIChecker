@@ -1,5 +1,7 @@
 package com.blindjudge.application.service
 
+import com.blindjudge.domain.config.LevelWeightsConfig
+import com.blindjudge.domain.config.ThresholdConfig
 import com.blindjudge.domain.model.AIDetectionResult
 import com.blindjudge.domain.model.DetectedMarker
 import com.blindjudge.domain.model.DetectionLevel
@@ -7,26 +9,20 @@ import com.blindjudge.domain.model.FileAIScore
 import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.domain.model.MathUtils
 import com.blindjudge.domain.model.RuleEvaluation
-import com.blindjudge.infrastructure.config.LevelWeightsConfig
-import com.blindjudge.infrastructure.config.ThresholdConfig
 import zio.ZIO
 
 object ScoreAggregator:
-  // Floors the weighted denominator to avoid over-amplifying scores
-  // when only one very low-weight level fired
   private val minFiredDenominator = 0.35
 
-  // Confidence formula constants:
-  // Base confidence even when no evaluations provide signal
   private val baseConfidence = 0.55
-  // How much score distance from 0.5 contributes to confidence
   private val scoreDistanceContribution = 0.35
-  // Number of evaluations needed to reach max evidence contribution
   private val evidenceSaturationCount = 6.0
-  // Maximum contribution from evaluation count
   private val maxEvidenceContribution = 0.10
 
-  /** Reader Monad: reads LevelWeightsConfig from the ZIO environment */
+  /** ZIO Environment: LevelWeightsConfig is injected via ZLayer.
+   *  Conceptually isomorphic to Reader[LevelWeightsConfig, A] — the environment
+   *  channel R in ZIO[R, E, A] serves the same role as Reader's input.
+   */
   def aggregate(
     rules: Vector[MarkerDefinition],
     evaluations: Vector[RuleEvaluation],
@@ -37,7 +33,6 @@ object ScoreAggregator:
       aggregatePure(rules, evaluations, thresholds, levelWeights, perFileResults)
     }
 
-  /** Reader Monad: reads LevelWeightsConfig from the ZIO environment */
   def scoreForFile(
     rules: Vector[MarkerDefinition],
     evaluations: Vector[RuleEvaluation]

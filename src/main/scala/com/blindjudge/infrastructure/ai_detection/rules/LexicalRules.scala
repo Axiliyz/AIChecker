@@ -1,14 +1,13 @@
 package com.blindjudge.infrastructure.ai_detection.rules
 
+import cats.syntax.foldable.*
 import com.blindjudge.domain.model.DetectionLevel
+import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.TreeTraversal
 import scala.meta.Defn
 import scala.meta.Pat
 
-// AI models tend to precede every method with a short // comment explaining what it does.
-// Humans comment selectively. If ≥65% of methods in a file have a // comment on the line
-// immediately above them, that is a strong AI signal.
 object CommentPerMethodRule extends MarkerRule:
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.3", "Comment before every method", DetectionLevel.Lexical, 0.80)
@@ -25,20 +24,18 @@ object CommentPerMethodRule extends MarkerRule:
         }
       }
     }
-
     val probability =
       if fileStats.isEmpty then 0.0
-      else
-        val maxRatio = fileStats.map(_._1).max
-        MarkerRule.clamp((maxRatio - 0.60) / 0.40)
-
+      else MarkerRule.clamp((fileStats.map(_._1).max - 0.60) / 0.40)
     val evidence = fileStats
       .filter(_._1 >= 0.65)
       .map { case (ratio, count, path) =>
         s"$path: ${"%.0f".format(ratio * 100)}% of $count methods have // comment above"
       }
-
-    MarkerRule.triggered(probability, evidence)
+    for
+      _ <- MarkerRule.guard(probability > 0.0 && evidence.nonEmpty)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 object SectionDelimiterRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -52,8 +49,10 @@ object SectionDelimiterRule extends MarkerRule:
       (lineNo, line) <- file.commentLines
       if Pattern.matches(line)
     yield s"${file.file.relativePath}:$lineNo $line"
-
-    MarkerRule.triggered(matches.size.toDouble / 3.0, matches.take(5))
+    for
+      _ <- MarkerRule.guard(matches.nonEmpty)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield MarkerRule.clamp(matches.size.toDouble / 3.0)
 
 object DisclaimerCommentRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -67,8 +66,10 @@ object DisclaimerCommentRule extends MarkerRule:
       (lineNo, line) <- file.commentLines
       if Pattern.matches(line)
     yield s"${file.file.relativePath}:$lineNo $line"
-
-    MarkerRule.triggered(matches.size.toDouble / 4.0, matches.take(5))
+    for
+      _ <- MarkerRule.guard(matches.nonEmpty)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield MarkerRule.clamp(matches.size.toDouble / 4.0)
 
 object PlaceholderValueRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -82,12 +83,11 @@ object PlaceholderValueRule extends MarkerRule:
       (line, index) <- file.lines.zipWithIndex
       if Pattern.matches(line)
     yield s"${file.relativePath}:${index + 1} ${line.trim}"
+    for
+      _ <- MarkerRule.guard(matches.nonEmpty)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield MarkerRule.clamp(matches.size.toDouble / 3.0)
 
-    MarkerRule.triggered(matches.size.toDouble / 3.0, matches.take(5))
-
-// AI tends to place a short descriptive // comment at the very top of each file
-// ("// ADT: ответы", "// Парс вопросов", etc.).  Student code almost never does this.
-// Fires when ≥3 files exist and ≥50% of them start with a // comment on line 1.
 object FileHeaderCommentRule extends MarkerRule:
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.6", "Descriptive file-header comments", DetectionLevel.Lexical, 0.65)
@@ -106,7 +106,10 @@ object FileHeaderCommentRule extends MarkerRule:
     val evidence = filesWithHeader.take(5).map { f =>
       s"${f.relativePath}: ${f.lines.headOption.getOrElse("").trim}"
     }.toVector
-    MarkerRule.triggered(probability, evidence)
+    for
+      _ <- MarkerRule.guard(probability > 0.0 && evidence.nonEmpty)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 object TotalSuffixPatternRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -132,14 +135,11 @@ object TotalSuffixPatternRule extends MarkerRule:
     val evidence = suspicious.groupBy(identity).toVector.sortBy { case (_, values) => -values.size }.take(5).map {
       case (name, values) => s"$name x${values.size}"
     }
-    if names.size >= 6 && ratio >= 0.60 then
-      MarkerRule.triggered(MarkerRule.clamp(ratio), evidence)
-    else
-      MarkerRule.silent
+    for
+      _ <- MarkerRule.guard(names.size >= 6 && ratio >= 0.60)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield MarkerRule.clamp(ratio)
 
-// AI aligns variable declarations with trailing comments at the same column,
-// creating visual tables: `val n  = m1.length    // число строк`. Humans rarely
-// align comments this way. Fires when ≥4 lines have code followed by 3+ spaces + //.
 object AlignedTrailingCommentRule extends MarkerRule:
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.8", "Aligned trailing comments on value declarations", DetectionLevel.Lexical, 0.65)
@@ -152,12 +152,12 @@ object AlignedTrailingCommentRule extends MarkerRule:
       (line, index) <- file.lines.zipWithIndex
       if Pattern.matches(line)
     yield s"${file.relativePath}:${index + 1} ${line.trim.take(80)}"
+    val probability = if matches.size >= 4 then math.min(1.0, matches.size.toDouble / 6.0) else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- matches.take(6).traverse_(MarkerRule.tell)
+    yield probability
 
-    MarkerRule.triggered(if matches.size >= 4 then math.min(1.0, matches.size.toDouble / 6.0) else 0.0, matches.take(6))
-
-// AI generates step-by-step narrative comments inside method bodies — one comment
-// per statement explaining the trivially obvious. Human code is sparse with comments.
-// High absolute count of standalone // comment lines is a strong AI signal.
 object NarrativeCommentDensityRule extends MarkerRule:
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.9", "High density of narrative inline comments", DetectionLevel.Lexical, 0.55)
@@ -167,11 +167,11 @@ object NarrativeCommentDensityRule extends MarkerRule:
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val count = context.snapshot.scalaFiles.flatMap(_.lines).count(StandaloneComment.matches)
     val probability = if count >= 10 then math.min(1.0, count.toDouble / 14.0) else 0.0
-    MarkerRule.triggered(probability, Vector(s"standaloneCommentLines=$count"))
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- MarkerRule.tell(s"standaloneCommentLines=$count")
+    yield probability
 
-// Java-style UPPER_CASE constant names (MIN_SUGAR, MAX_PRICE, DEFAULT_VALUE).
-// Idiomatic Scala uses camelCase for vals. AI trained on Java/mixed corpora
-// frequently generates SCREAMING_SNAKE_CASE constants which students never write.
 object UpperCaseConstantRule extends MarkerRule:
   override val definition: MarkerDefinition =
     MarkerDefinition("M-0.7", "Java-style UPPER_CASE constant names", DetectionLevel.Lexical, 0.60)
@@ -195,8 +195,7 @@ object UpperCaseConstantRule extends MarkerRule:
           }
       }.flatten
     yield hit
-
-    if matches.size >= 3 then
-      MarkerRule.triggered(MarkerRule.clamp(matches.size.toDouble / 5.0), matches.take(6))
-    else
-      MarkerRule.silent
+    for
+      _ <- MarkerRule.guard(matches.size >= 3)
+      _ <- matches.take(6).traverse_(MarkerRule.tell)
+    yield MarkerRule.clamp(matches.size.toDouble / 5.0)

@@ -8,19 +8,14 @@ import com.blindjudge.domain.ports.RuleEnginePort
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.ScalaMetaAnalyzer
 import com.blindjudge.infrastructure.ai_detection.rules.MarkerRule
-import com.blindjudge.infrastructure.syntax.zioIsBifunctorMonad
 import zio.IO
 import zio.ZIO
 
-/** Infrastructure implementation of RuleEnginePort.
- *  Encapsulates ScalaMetaAnalyzer + MarkerRule evaluation so that the application layer
- *  (AIDetectionService) has no direct dependency on infrastructure rule implementations.
- */
 final class RuleEngineAdapter(
   scalaMetaAnalyzer: ScalaMetaAnalyzer,
   rules: Vector[MarkerRule],
   parallelism: Int
-) extends RuleEnginePort[[E, A] =>> IO[E, A]]:
+) extends RuleEnginePort:
 
   override def evaluate(snapshot: RepositorySnapshot): IO[DetectionError, RuleEngineOutput] =
     for
@@ -33,7 +28,6 @@ final class RuleEngineAdapter(
                         val fileSnapshot = snapshot.copy(scalaFiles = Vector(parsedFile.file))
                         val fileContext  = AnalysisContext(fileSnapshot, Vector(parsedFile), context.traitImplementations)
                         ZIO.foreachPar(perFileRules)(_.evaluate(fileContext))
-                          .withParallelism(parallelism)
                           .map(evals => PerFileEvaluations(parsedFile.file.relativePath, evals.flatten))
                       }.withParallelism(parallelism)
     yield RuleEngineOutput(

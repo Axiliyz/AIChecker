@@ -1,5 +1,7 @@
 package com.blindjudge.application.service
 
+import com.blindjudge.domain.config.AppConfig
+import com.blindjudge.domain.config.LevelWeightsConfig
 import com.blindjudge.domain.error.DetectionError
 import com.blindjudge.domain.model.AIDetectionResult
 import com.blindjudge.domain.model.FileAIScore
@@ -8,19 +10,16 @@ import com.blindjudge.domain.ports.AIDetectionPort
 import com.blindjudge.domain.ports.RepositoryMaterializerPort
 import com.blindjudge.domain.ports.RuleEnginePort
 import com.blindjudge.domain.ports.SnapshotLoaderPort
-import com.blindjudge.infrastructure.config.AppConfig
-import com.blindjudge.infrastructure.syntax.zioIsBifunctorMonad
 import zio.IO
 import zio.ZIO
 import zio.ZLayer
 
-// Production TF binding: F = [E, A] =>> IO[E, A]
 final class AIDetectionService(
-  repositoryMaterializer: RepositoryMaterializerPort[[E, A] =>> IO[E, A]],
-  snapshotLoader: SnapshotLoaderPort[[E, A] =>> IO[E, A]],
-  ruleEngine: RuleEnginePort[[E, A] =>> IO[E, A]],
+  repositoryMaterializer: RepositoryMaterializerPort,
+  snapshotLoader: SnapshotLoaderPort,
+  ruleEngine: RuleEnginePort,
   config: AppConfig
-) extends AIDetectionPort[[E, A] =>> IO[E, A]]:
+) extends AIDetectionPort:
 
   private val levelWeightsLayer = ZLayer.succeed(config.metrics.levelWeights)
 

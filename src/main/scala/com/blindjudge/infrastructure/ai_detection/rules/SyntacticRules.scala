@@ -1,6 +1,8 @@
 package com.blindjudge.infrastructure.ai_detection.rules
 
+import cats.syntax.foldable.*
 import com.blindjudge.domain.model.DetectionLevel
+import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.TreeTraversal
 import scala.meta.Defn
@@ -30,7 +32,10 @@ object ExplicitLambdaRule extends MarkerRule:
       }
     yield hit
 
-    MarkerRule.triggered(matches.size.toDouble / 6.0, matches.take(5))
+    for
+      _ <- MarkerRule.guard(matches.nonEmpty)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield MarkerRule.clamp(matches.size.toDouble / 6.0)
 
 object Scala2SyntaxRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -69,7 +74,11 @@ object Scala2SyntaxRule extends MarkerRule:
       }
     yield hit
 
-    MarkerRule.triggered(math.min(1.0, if matches.isEmpty then 0.0 else 0.40 + matches.size.toDouble * 0.35), matches.take(6))
+    val probability = math.min(1.0, if matches.isEmpty then 0.0 else 0.40 + matches.size.toDouble * 0.35)
+    for
+      _ <- MarkerRule.guard(probability > 0.0 && matches.nonEmpty)
+      _ <- matches.take(6).traverse_(MarkerRule.tell)
+    yield probability
 
 object ExcessiveTypeAnnotationsRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -90,10 +99,11 @@ object ExcessiveTypeAnnotationsRule extends MarkerRule:
       if totalVals == 0 then 0.0
       else totalAnnotated.toDouble / totalVals.toDouble
 
-    MarkerRule.triggered(
-      if totalVals >= 6 && ratio > 0.50 then ratio else 0.0,
-      Vector(s"annotatedVals=$totalAnnotated totalVals=$totalVals ratio=${"%.2f".format(ratio)}")
-    )
+    val probability = if totalVals >= 6 && ratio > 0.50 then ratio else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- MarkerRule.tell(s"annotatedVals=$totalAnnotated totalVals=$totalVals ratio=${"%.2f".format(ratio)}")
+    yield probability
 
 object MethodLengthVarianceRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -113,10 +123,11 @@ object MethodLengthVarianceRule extends MarkerRule:
         val cv = math.sqrt(variance) / mean
         if cv < 0.60 then MarkerRule.clamp((0.60 - cv) / 0.60 + 0.2) else 0.0
 
-    MarkerRule.triggered(
-      probability,
-      Vector(s"methodCount=${lengths.size}", s"lengths=${lengths.sorted.take(10).mkString("[", ", ", "]")}")
-    )
+    val evidence = Vector(s"methodCount=${lengths.size}", s"lengths=${lengths.sorted.take(10).mkString("[", ", ", "]")}")
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 // Scala 3 idiomatic entry-point is `@main def name()`.
 // Using `def main(args: Array[String])` inside an object is Scala 2 style —
@@ -137,7 +148,11 @@ object Scala2MainMethodRule extends MarkerRule:
       }
     yield hit
 
-    MarkerRule.triggered(if matches.size >= 2 then math.min(1.0, matches.size.toDouble / 2.0) else 0.0, matches.take(5))
+    val probability = if matches.size >= 2 then math.min(1.0, matches.size.toDouble / 2.0) else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield probability
 
 // Scala 3 uses `if cond then body` without parentheses around the condition.
 // Heavy use of `if (...)` parenthesised style indicates Scala 2-trained output.
@@ -159,10 +174,10 @@ object IfParenthesisStyleRule extends MarkerRule:
     val total        = withParen + withoutParen
     val ratio        = if total == 0 then 0.0 else withParen.toDouble / total.toDouble
     val probability  = if total >= 7 && ratio >= 0.70 then MarkerRule.clamp(ratio - 0.20) else 0.0
-    MarkerRule.triggered(
-      probability,
-      Vector(s"ifWithParen=$withParen ifWithoutParen=$withoutParen ratio=${"%.2f".format(ratio)}")
-    )
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- MarkerRule.tell(s"ifWithParen=$withParen ifWithoutParen=$withoutParen ratio=${"%.2f".format(ratio)}")
+    yield probability
 
 // Explicit `return` statements are considered an anti-pattern in Scala.
 // AI models trained on Java or Scala 2 examples frequently generate `return` where
@@ -181,7 +196,11 @@ object ReturnStatementRule extends MarkerRule:
       }
     yield hit
 
-    MarkerRule.triggered(if matches.size >= 2 then math.min(1.0, matches.size.toDouble / 2.0) else 0.0, matches.take(5))
+    val probability = if matches.size >= 2 then math.min(1.0, matches.size.toDouble / 2.0) else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield probability
 
 // AI models routinely validate inputs with `throw new IllegalArgumentException(...)`.
 // Idiomatic Scala 3 uses `require()`, ZIO errors, or Option/Either. Seeing ≥2 explicit
@@ -200,7 +219,11 @@ object ThrowNewExceptionRule extends MarkerRule:
       }
     yield hit
 
-    MarkerRule.triggered(if matches.size >= 2 then math.min(1.0, matches.size.toDouble / 2.0) else 0.0, matches.take(5))
+    val probability = if matches.size >= 2 then math.min(1.0, matches.size.toDouble / 2.0) else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield probability
 
 // Anti-idiomatic in Scala: using `var` for mutable accumulators (e.g. `var count = 0`).
 // Functional Scala uses fold/reduce instead. Common in AI output trained on Java.
@@ -213,18 +236,16 @@ object MutableVarRule extends MarkerRule:
       file <- context.parsedFiles
       tree <- file.tree.toVector
       hit <- TreeTraversal.collect(tree) {
-        case d: Defn.Def   => d
-        case b: Term.Block => b
-      }.flatMap { parent =>
-        TreeTraversal.collect(parent) {
-          case v: Defn.Var =>
-            val name = v.pats.collect { case Pat.Var(n) => n.value }.mkString(", ")
-            s"${file.file.relativePath}:${v.pos.startLine + 1} var $name"
-        }
+        case v: Defn.Var =>
+          val name = v.pats.collect { case Pat.Var(n) => n.value }.mkString(", ")
+          s"${file.file.relativePath}:${v.pos.startLine + 1} var $name"
       }
     yield hit
 
-    MarkerRule.triggered(math.min(1.0, matches.size.toDouble / 2.0), matches.take(5))
+    for
+      _ <- MarkerRule.guard(matches.nonEmpty)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield math.min(1.0, matches.size.toDouble / 2.0)
 
 // AI systematically marks every override in a sealed hierarchy as `final override`.
 // Human students write `override` or forget it entirely; `final override` on every
@@ -245,7 +266,11 @@ object FinalOverrideRule extends MarkerRule:
       }
     yield hit
 
-    MarkerRule.triggered(if matches.size >= 2 then math.min(1.0, matches.size.toDouble / 3.0) else 0.0, matches.take(5))
+    val probability = if matches.size >= 2 then math.min(1.0, matches.size.toDouble / 3.0) else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield probability
 
 // AI annotates every step of a for-comprehension with an explanatory comment.
 // Idiomatic Scala lets the code speak for itself; commenting each generator
@@ -274,14 +299,16 @@ object ForComprehensionCommentRule extends MarkerRule:
     val totalCommented = data.map(_._3).sum
     val ratio          = if totalGens == 0 then 0.0 else totalCommented.toDouble / totalGens.toDouble
 
-    MarkerRule.triggered(
-      if forCount >= 2 && ratio >= 0.50 then MarkerRule.clamp(ratio - 0.10) else 0.0,
-      Vector(
-        s"forCount=$forCount",
-        s"commentedSteps=$totalCommented/$totalGens",
-        s"ratio=${"%.2f".format(ratio)}"
-      )
+    val probability = if forCount >= 2 && ratio >= 0.50 then MarkerRule.clamp(ratio - 0.10) else 0.0
+    val evidence = Vector(
+      s"forCount=$forCount",
+      s"commentedSteps=$totalCommented/$totalGens",
+      s"ratio=${"%.2f".format(ratio)}"
     )
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 // AI defensively adds a wildcard `case _` to virtually every match expression,
 // even when the match is already exhaustive by type or when a partial match is intentional.
@@ -310,11 +337,13 @@ object ExhaustiveMatchEverywhereRule extends MarkerRule:
     val total = allMatches.size
     val ratio = if total == 0 then 0.0 else withWildcard.toDouble / total.toDouble
 
-    MarkerRule.triggered(
-      if total >= 4 && ratio >= 0.70 then MarkerRule.clamp(ratio - 0.30) else 0.0,
-      Vector(
-        s"totalMatches=$total",
-        s"withWildcard=$withWildcard",
-        s"ratio=${"%.2f".format(ratio)}"
-      )
+    val probability = if total >= 4 && ratio >= 0.70 then MarkerRule.clamp(ratio - 0.30) else 0.0
+    val evidence = Vector(
+      s"totalMatches=$total",
+      s"withWildcard=$withWildcard",
+      s"ratio=${"%.2f".format(ratio)}"
     )
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability

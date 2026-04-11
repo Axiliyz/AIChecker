@@ -1,6 +1,8 @@
 package com.blindjudge.infrastructure.ai_detection.rules
 
+import cats.syntax.foldable.*
 import com.blindjudge.domain.model.DetectionLevel
+import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.TreeTraversal
 import java.time.Duration
@@ -34,8 +36,10 @@ object ForkWithoutSupervisionRule extends MarkerRule:
     val probability =
       if fileSummaries.isEmpty then 0.0
       else MarkerRule.clamp(fileSummaries.size.toDouble / math.max(1, context.parsedFiles.size).toDouble + 0.2)
-
-    MarkerRule.triggered(probability, fileSummaries.take(5))
+    for
+      _ <- MarkerRule.guard(probability > 0.0 && fileSummaries.nonEmpty)
+      _ <- fileSummaries.take(5).traverse_(MarkerRule.tell)
+    yield probability
 
 object EnvConfigWithApplicationConfRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -54,7 +58,10 @@ object EnvConfigWithApplicationConfRule extends MarkerRule:
           if Pattern.matches(line)
         yield s"${file.relativePath}:${index + 1} ${line.trim}"
 
-    MarkerRule.triggered(matches.size.toDouble / 3.0, matches.take(5))
+    for
+      _ <- MarkerRule.guard(matches.nonEmpty)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield MarkerRule.clamp(matches.size.toDouble / 3.0)
 
 object GitTemporalCoherenceRule extends MarkerRule:
   override def perFileApplicable: Boolean = false
@@ -82,8 +89,10 @@ object GitTemporalCoherenceRule extends MarkerRule:
     val evidence = context.snapshot.gitMetadata.toVector.map { metadata =>
       s"commits=${metadata.commitCount}, authors=${metadata.distinctAuthors}, first=${metadata.firstCommitAt}, last=${metadata.lastCommitAt}"
     }
-
-    MarkerRule.triggered(probability, evidence)
+    for
+      _ <- MarkerRule.guard(probability > 0.0 && evidence.nonEmpty)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 object IdentifierEntropyRule extends MarkerRule:
   override def perFileApplicable: Boolean = false
@@ -104,7 +113,10 @@ object IdentifierEntropyRule extends MarkerRule:
     val evidence =
       if subtokens.isEmpty then Vector.empty
       else Vector(s"identifierEntropy=${"%.2f".format(entropy)}", s"tokenCount=${subtokens.size}")
-    MarkerRule.triggered(probability, evidence)
+    for
+      _ <- MarkerRule.guard(probability > 0.0 && evidence.nonEmpty)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
   private def splitIdentifier(identifier: String): Vector[String] =
     identifier
@@ -133,7 +145,10 @@ object FileSizeDispersionRule extends MarkerRule:
         val variance = lengths.map(length => math.pow(length - mean, 2)).sum / lengths.size.toDouble
         val cv = math.sqrt(variance) / mean
         if cv < 0.45 then MarkerRule.clamp((0.45 - cv) / 0.45 + 0.2) else 0.0
-    MarkerRule.triggered(probability, Vector(s"fileSizes=${lengths.sorted.mkString("[", ", ", "]")}"))
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- MarkerRule.tell(s"fileSizes=${lengths.sorted.mkString("[", ", ", "]")}")
+    yield probability
 
 // AI models routinely include the task signature inside a /* block comment */ at the
 // top of the file using markdown code fences (```). Markdown syntax has no place in
@@ -149,7 +164,10 @@ object BlockCommentWithCodeRule extends MarkerRule:
       if line.contains("```")
     yield s"${file.relativePath}:${index + 1} ${line.trim.take(60)}"
 
-    MarkerRule.triggered(if matches.nonEmpty then 0.80 else 0.0, matches.take(5))
+    for
+      _ <- MarkerRule.guard(matches.nonEmpty)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield 0.80
 
 // Cats and Scalaz are advanced FP libraries not part of the ZIO course curriculum.
 // Students learning Scala + ZIO have no reason to independently use cats.data or
@@ -170,7 +188,11 @@ object FunctionalLibraryImportRule extends MarkerRule:
       if Pattern.matches(line)
     yield s"${file.relativePath}:${index + 1} ${line.trim}"
 
-    MarkerRule.triggered(if matches.nonEmpty then math.min(1.0, 0.60 + matches.size * 0.15) else 0.0, matches.take(5))
+    val probability = if matches.nonEmpty then math.min(1.0, 0.60 + matches.size * 0.15) else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- matches.take(5).traverse_(MarkerRule.tell)
+    yield probability
 
 // AI generates exactly two implementations per trait: a Live production impl and a
 // Test/Stub impl. This 1:2 ratio is a distinctive structural fingerprint of
@@ -199,10 +221,11 @@ object TraitImplementationRatioRule extends MarkerRule:
       .map { case (name, _) => s"$name: 2 implementations" }
       .toVector :+ s"traitsWithTwoImpls=$traitsWithTwoImpls/${traitNames.size}"
 
-    MarkerRule.triggered(
-      if traitNames.size >= 2 && ratio >= 0.50 then MarkerRule.clamp(ratio - 0.10) else 0.0,
-      evidence
-    )
+    val probability = if traitNames.size >= 2 && ratio >= 0.50 then MarkerRule.clamp(ratio - 0.10) else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0 && evidence.nonEmpty)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 // AI generates "complete" companion objects containing a ZLayer factory plus
 // given/implicit instances — all in one place. Human students rarely produce
@@ -234,10 +257,11 @@ object CompanionObjectCompletenessRule extends MarkerRule:
       }
     yield s"${file.file.relativePath}: object ${obj.name.value}"
 
-    MarkerRule.triggered(
-      if completeCompanions.size >= 2 then math.min(1.0, 0.50 + completeCompanions.size.toDouble * 0.15) else 0.0,
-      completeCompanions.take(5)
-    )
+    val probability = if completeCompanions.size >= 2 then math.min(1.0, 0.50 + completeCompanions.size.toDouble * 0.15) else 0.0
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- completeCompanions.take(5).traverse_(MarkerRule.tell)
+    yield probability
 
 // AI generates exhaustive sealed hierarchies but often fails to use all the subtypes
 // it defines. A case class or object that appears on ≤1 source line is likely dead
@@ -277,11 +301,13 @@ object UnusedSealedSubtypesRule extends MarkerRule:
     val unusedCount    = unusedSubtypes.size
     val ratio          = if total == 0 then 0.0 else unusedCount.toDouble / total.toDouble
 
-    MarkerRule.triggered(
-      if total >= 3 && ratio >= 0.30 then MarkerRule.clamp(ratio) else 0.0,
-      unusedSubtypes.take(5).map(name => s"unused sealed subtype: $name") :+
-        s"unusedCount=$unusedCount/$total"
-    )
+    val probability = if total >= 3 && ratio >= 0.30 then MarkerRule.clamp(ratio) else 0.0
+    val evidence = unusedSubtypes.take(5).map(name => s"unused sealed subtype: $name") :+
+      s"unusedCount=$unusedCount/$total"
+    for
+      _ <- MarkerRule.guard(probability > 0.0)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 // AI generates a trait + one concrete implementation but never uses the trait as a type
 // anywhere in business logic — all call sites reference the concrete class directly.
@@ -322,10 +348,12 @@ object DeadAbstractionRule extends MarkerRule:
       businessUsages == 0 && implCount >= 1
     }
 
-    MarkerRule.triggered(
-      if deadTraits.size >= 2 then math.min(1.0, 0.50 + deadTraits.size * 0.15) else 0.0,
-      deadTraits.take(6).toVector.map(n => s"trait $n: has impl but never referenced as a type outside ZLayer")
-    )
+    val probability = if deadTraits.size >= 2 then math.min(1.0, 0.50 + deadTraits.size * 0.15) else 0.0
+    val evidence = deadTraits.take(6).toVector.map(n => s"trait $n: has impl but never referenced as a type outside ZLayer")
+    for
+      _ <- MarkerRule.guard(probability > 0.0 && evidence.nonEmpty)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 // AI defensively generates a JsonEncoder[T] + JsonDecoder[T] pair for every domain type,
 // even when the project only ever decodes (incoming requests) or only ever encodes
@@ -346,29 +374,28 @@ object SymmetricCodecRule extends MarkerRule:
     val encoderTypes = allLines.flatMap { case EncoderPat(t) => Some(t); case _ => None }.toSet
     val bothTypes    = decoderTypes.intersect(encoderTypes)
 
-    if bothTypes.size < 2 then MarkerRule.silent
-    else
-      val hasAnyToJson   = allLines.exists(l => l.contains(".toJson") || l.contains("toJsonAST"))
-      val hasAnyFromJson = allLines.exists(l => l.contains(".fromJson") || l.contains("fromJsonAST"))
+    val hasAnyToJson   = allLines.exists(l => l.contains(".toJson") || l.contains("toJsonAST"))
+    val hasAnyFromJson = allLines.exists(l => l.contains(".fromJson") || l.contains("fromJsonAST"))
 
-      val unusedEncoderTypes =
-        if hasAnyToJson then
-          bothTypes.filter(t => !allLines.exists(l => l.contains(t) && l.contains(".toJson")))
-        else bothTypes
+    val unusedEncoderTypes =
+      if hasAnyToJson then
+        bothTypes.filter(t => !allLines.exists(l => l.contains(t) && l.contains(".toJson")))
+      else bothTypes
 
-      val unusedDecoderTypes =
-        if hasAnyFromJson then
-          bothTypes.filter(t => !allLines.exists(l => l.contains(t) && l.contains(".fromJson")))
-        else bothTypes
+    val unusedDecoderTypes =
+      if hasAnyFromJson then
+        bothTypes.filter(t => !allLines.exists(l => l.contains(t) && l.contains(".fromJson")))
+      else bothTypes
 
-      val unusedBoth = unusedEncoderTypes ++ unusedDecoderTypes
-
-      if unusedBoth.isEmpty then MarkerRule.silent
-      else
-        val evidence =
-          unusedEncoderTypes.take(3).map(t => s"$t: JsonEncoder defined but .toJson never called for it").toVector ++
-          unusedDecoderTypes.take(3).map(t => s"$t: JsonDecoder defined but .fromJson never called for it").toVector
-        MarkerRule.triggered(math.min(1.0, 0.40 + unusedBoth.size * 0.10), evidence)
+    val unusedBoth = unusedEncoderTypes ++ unusedDecoderTypes
+    val evidence =
+      unusedEncoderTypes.take(3).map(t => s"$t: JsonEncoder defined but .toJson never called for it").toVector ++
+      unusedDecoderTypes.take(3).map(t => s"$t: JsonDecoder defined but .fromJson never called for it").toVector
+    val probability = math.min(1.0, 0.40 + unusedBoth.size * 0.10)
+    for
+      _ <- MarkerRule.guard(bothTypes.size >= 2 && unusedBoth.nonEmpty && evidence.nonEmpty)
+      _ <- evidence.traverse_(MarkerRule.tell)
+    yield probability
 
 object RuleCatalog:
   val all: Vector[MarkerRule] = Vector(
@@ -406,7 +433,7 @@ object RuleCatalog:
     FileSizeDispersionRule
   )
 
-  def configured(config: com.blindjudge.infrastructure.config.MetricsConfig): Vector[MarkerRule] =
+  def configured(config: com.blindjudge.domain.config.MetricsConfig): Vector[MarkerRule] =
     all.filter { rule =>
       config.rules.get(rule.definition.id).forall(_.enabled)
     }.map { rule =>
@@ -422,5 +449,6 @@ object RuleCatalog:
 private final class WeightOverrideRule(delegate: MarkerRule, overrideWeight: Double) extends MarkerRule:
   override val definition: MarkerDefinition =
     delegate.definition.copy(weight = overrideWeight)
+  override def perFileApplicable: Boolean = delegate.perFileApplicable
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     delegate.evaluatePure(context)

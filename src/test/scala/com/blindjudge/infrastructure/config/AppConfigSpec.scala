@@ -1,5 +1,6 @@
 package com.blindjudge.infrastructure.config
 
+import com.blindjudge.domain.config.LevelWeightsConfig
 import com.blindjudge.domain.model.DetectionLevel
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
@@ -10,7 +11,7 @@ object AppConfigSpec extends ZIOSpecDefault:
   override def spec =
     suite("AppConfig")(
       test("loads configuration from application.conf") {
-        for config <- AppConfig.load yield
+        for config <- AppConfigLoader.load yield
           assertTrue(
             config.analysis.maxFiles > 0,
             config.analysis.maxFileSizeBytes > 0L,
@@ -21,11 +22,11 @@ object AppConfigSpec extends ZIOSpecDefault:
           )
       },
       test("repository-cache-dir is set") {
-        for config <- AppConfig.load yield
+        for config <- AppConfigLoader.load yield
           assertTrue(config.repositoryCacheDir.toString.nonEmpty)
       },
       test("metrics level-weights are loaded") {
-        for config <- AppConfig.load yield
+        for config <- AppConfigLoader.load yield
           val lw = config.metrics.levelWeights
           assertTrue(
             lw.lexical > 0.0,
@@ -36,17 +37,17 @@ object AppConfigSpec extends ZIOSpecDefault:
           )
       },
       test("metrics rules overrides are loaded") {
-        for config <- AppConfig.load yield
+        for config <- AppConfigLoader.load yield
           assertTrue(config.metrics.rules.nonEmpty)
       },
-      test("LevelWeightsConfig.default matches DetectionLevel enum weights") {
+      test("LevelWeightsConfig.default has expected hardcoded values") {
         val lw = LevelWeightsConfig.default
         assertTrue(
-          lw.lexical == DetectionLevel.Lexical.weight,
-          lw.syntactic == DetectionLevel.Syntactic.weight,
-          lw.structural == DetectionLevel.Structural.weight,
-          lw.semantic == DetectionLevel.Semantic.weight,
-          lw.statistical == DetectionLevel.Statistical.weight
+          lw.lexical == 0.10,
+          lw.syntactic == 0.25,
+          lw.structural == 0.35,
+          lw.semantic == 0.20,
+          lw.statistical == 0.10
         )
       },
       test("weightFor returns correct values") {

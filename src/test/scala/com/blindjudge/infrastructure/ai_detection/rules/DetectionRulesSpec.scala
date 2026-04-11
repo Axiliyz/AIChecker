@@ -2,14 +2,15 @@ package com.blindjudge.infrastructure.ai_detection.rules
 
 import com.blindjudge.domain.model.DetectionLevel
 import com.blindjudge.domain.model.GitMetadata
+import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.domain.model.RepositorySnapshot
 import com.blindjudge.domain.model.SourceFile
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.ScalaMetaAnalyzer
-import com.blindjudge.infrastructure.config.AnalysisConfig
-import com.blindjudge.infrastructure.config.MetricsConfig
-import com.blindjudge.infrastructure.config.LevelWeightsConfig
-import com.blindjudge.infrastructure.config.RuleOverride
+import com.blindjudge.domain.config.AnalysisConfig
+import com.blindjudge.domain.config.MetricsConfig
+import com.blindjudge.domain.config.LevelWeightsConfig
+import com.blindjudge.domain.config.RuleOverride
 import java.nio.file.Path
 import java.time.Instant
 import zio.test.Assertion.*

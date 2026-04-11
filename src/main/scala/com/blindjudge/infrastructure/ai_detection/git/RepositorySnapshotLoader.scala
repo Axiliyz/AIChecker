@@ -1,14 +1,13 @@
 package com.blindjudge.infrastructure.ai_detection.git
 
+import com.blindjudge.domain.config.AnalysisConfig
 import com.blindjudge.domain.error.DetectionError
 import com.blindjudge.domain.model.RepositorySnapshot
 import com.blindjudge.domain.model.SourceFile
 import com.blindjudge.domain.ports.SnapshotLoaderPort
-import com.blindjudge.infrastructure.config.AnalysisConfig
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
-import com.blindjudge.infrastructure.syntax.zioIsBifunctorMonad
 import scala.jdk.CollectionConverters.*
 import zio.IO
 import zio.ZIO
@@ -16,7 +15,7 @@ import zio.ZIO
 final class RepositorySnapshotLoader(
   config: AnalysisConfig,
   gitMetadataReader: GitMetadataReader
-) extends SnapshotLoaderPort[[E, A] =>> IO[E, A]]:
+) extends SnapshotLoaderPort:
   private val ExcludedDirs = Set(".git", "target", ".bloop", ".metals", ".idea", "node_modules")
 
   def load(root: Path): IO[DetectionError, RepositorySnapshot] =

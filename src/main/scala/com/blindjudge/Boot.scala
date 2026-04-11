@@ -11,7 +11,8 @@ import com.blindjudge.infrastructure.ai_detection.git.GitMetadataReader
 import com.blindjudge.infrastructure.ai_detection.git.RepositoryMaterializer
 import com.blindjudge.infrastructure.ai_detection.git.RepositorySnapshotLoader
 import com.blindjudge.infrastructure.ai_detection.rules.RuleCatalog
-import com.blindjudge.infrastructure.config.AppConfig
+import com.blindjudge.domain.config.AppConfig
+import com.blindjudge.infrastructure.config.AppConfigLoader
 import com.blindjudge.infrastructure.report.HtmlReportRenderer
 import com.blindjudge.infrastructure.report.TextReportRenderer
 import java.awt.Desktop
@@ -27,7 +28,7 @@ import zio.ZIOAppDefault
 
 object Boot extends ZIOAppDefault:
   override def run =
-    AppConfig.load
+    AppConfigLoader.load
       .mapError(e => DetectionError.InvalidInput(s"Failed to load config: $e"))
       .flatMap { config =>
         val service = buildService(config)

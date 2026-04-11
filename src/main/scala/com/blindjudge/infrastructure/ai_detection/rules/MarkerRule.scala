@@ -1,8 +1,7 @@
 package com.blindjudge.infrastructure.ai_detection.rules
 
-import cats.Id
-import cats.arrow.FunctionK
 import cats.data.WriterT
+import cats.syntax.foldable.*
 import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.domain.model.MathUtils
 import com.blindjudge.domain.model.RuleEvaluation
@@ -10,47 +9,49 @@ import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import zio.UIO
 import zio.ZIO
 
-// Package-level type alias: Writer monad — EvidenceWriter[Double] ≅ Writer[Vector[String], Double]
-// WriterT[Option, Vector[String], A].run: Option[(Vector[String], A)]
-//   None  → rule did not fire (silent)
-//   Some  → (evidence, probability)
+// Writer Monad for rule evaluation: accumulates evidence (Vector[String]) alongside a probability.
+// WriterT[Option, W, A].run : Option[(W, A)]
+//   None  -> rule did not fire (silent)
+//   Some  -> (accumulated evidence, probability)
+// Option as the base monad gives short-circuit semantics: guard(false) silences the whole chain.
 type EvidenceWriter[A] = WriterT[Option, Vector[String], A]
 
 trait MarkerRule:
   def definition: MarkerDefinition
-  // Default true: the majority of rules operate on individual files.
-  // Rules that require cross-file aggregation (git history, file-size dispersion, etc.)
-  // override this to false.
   def perFileApplicable: Boolean = true
 
-  /** Pure evaluation: returns an EvidenceWriter that either fires (Some) or is silent (None). */
+  /** Pure evaluation using Writer Monad.
+   *  Rules use for-comprehensions with `guard` (short-circuit on false)
+   *  and `tell` (accumulate evidence) to compose the result monadically.
+   */
   def evaluatePure(context: AnalysisContext): EvidenceWriter[Double]
 
-  /** Natural Transformation Id ~> UIO, applied via the companion FunctionK.
-   *  evaluatePure(context).run : Id[Option[(Vector[String], Double)]]
-   *  liftToUIO lifts it into    : UIO[Option[(Vector[String], Double)]]
-   */
+  /** Lifts pure evaluation into ZIO. */
   final def evaluate(context: AnalysisContext): UIO[Option[RuleEvaluation]] =
-    MarkerRule.liftToUIO(evaluatePure(context).run).map {
-      _.map { case (evidence, probability) =>
+    ZIO.succeed {
+      evaluatePure(context).run.map { case (evidence, probability) =>
         RuleEvaluation(definition, probability, evidence)
       }
     }
 
 object MarkerRule:
-  /** Proper Natural Transformation: Id ~> UIO as FunctionK */
-  val liftToUIO: FunctionK[Id, UIO] = new FunctionK[Id, UIO]:
-    override def apply[A](fa: Id[A]): UIO[A] = ZIO.succeed(fa)
-
   /** Silent — rule did not fire */
   val silent: EvidenceWriter[Double] = WriterT(None)
 
-  /** Fired — WriterT carrying (evidence, probability) */
-  def triggered(probability: Double, evidence: Vector[String]): EvidenceWriter[Double] =
-    val normalizedProbability = clamp(probability)
-    if evidence.nonEmpty && normalizedProbability > 0.0 then
-      WriterT(Some((evidence, normalizedProbability)))
-    else
-      silent
+  /** Writer Monad `tell`: appends a single evidence entry to the accumulated log. */
+  def tell(msg: String): EvidenceWriter[Unit] =
+    WriterT(Some((Vector(msg), ())))
+
+  /** Guard: continues the monadic chain if true, short-circuits to silent if false.
+   *  Uses Option's Monad — None propagates through flatMap, silencing subsequent tells.
+   */
+  def guard(condition: Boolean): EvidenceWriter[Unit] =
+    WriterT(Option.when(condition)((Vector.empty[String], ())))
+
+  /** Convenience for tests: builds RuleEvaluation directly from (definition, probability, evidence). */
+  def triggered(defn: MarkerDefinition, probability: Double, evidence: Vector[String]): Option[RuleEvaluation] =
+    val p = clamp(probability)
+    if evidence.nonEmpty && p > 0.0 then Some(RuleEvaluation(defn, p, evidence))
+    else None
 
   def clamp(value: Double): Double = MathUtils.clamp(value)

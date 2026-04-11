@@ -3,8 +3,8 @@ package com.blindjudge.application.service
 import com.blindjudge.domain.model.DetectionLevel
 import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.domain.model.RuleEvaluation
-import com.blindjudge.infrastructure.config.LevelWeightsConfig
-import com.blindjudge.infrastructure.config.ThresholdConfig
+import com.blindjudge.domain.config.LevelWeightsConfig
+import com.blindjudge.domain.config.ThresholdConfig
 import zio.ZLayer
 import zio.test.Assertion.*
 import zio.test.Gen

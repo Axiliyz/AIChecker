@@ -1,7 +1,7 @@
 package com.blindjudge.infrastructure.ai_detection.analysis
 
 import com.blindjudge.domain.model.RepositorySnapshot
-import com.blindjudge.infrastructure.config.AnalysisConfig
+import com.blindjudge.domain.config.AnalysisConfig
 import scala.meta.*
 import scala.meta.Name
 import scala.meta.Parsed

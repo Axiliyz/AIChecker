@@ -2,6 +2,7 @@ package com.blindjudge
 
 import cats.data.StateT
 import cats.instances.either.*
+import cats.syntax.flatMap.*
 import com.blindjudge.domain.model.GitHubRepositoryUrl
 import com.blindjudge.domain.model.RepositorySource
 import java.nio.file.Path
@@ -31,17 +32,18 @@ object CliArgs:
   private object ParseState:
     val empty: ParseState = ParseState(json = false, html = None, source = None)
 
-  // Parser[A] = StateT[Either[String, *], ParseState, A]
+  // Parser[A] = StateT[[A] =>> Either[String, A], ParseState, A]
   //   — Left short-circuits on unrecognised args or invalid URLs
   //   — State carries accumulated flags/source
-  private type Parser[A] = StateT[Either[String, *], ParseState, A]
+  private type EitherStr[A] = Either[String, A]
+  private type Parser[A]    = StateT[EitherStr, ParseState, A]
 
   private def setSource(source: RepositorySource): Parser[Unit] =
-    StateT.modify[Either[String, *], ParseState](_.copy(source = Some(source)))
+    StateT.modify[EitherStr, ParseState](_.copy(source = Some(source)))
 
   private def parseGitHubUrl(url: String): Parser[Unit] =
     StateT
-      .liftF[Either[String, *], ParseState, RepositorySource](
+      .liftF[EitherStr, ParseState, RepositorySource](
         GitHubRepositoryUrl.fromString(url).map(RepositorySource.GitHub.apply)
       )
       .flatMap(setSource)
@@ -50,13 +52,13 @@ object CliArgs:
     case Nil => StateT.pure(())
 
     case "--json" :: tail =>
-      StateT.modify[Either[String, *], ParseState](_.copy(json = true)) >> step(tail)
+      StateT.modify[EitherStr, ParseState](_.copy(json = true)) >> step(tail)
 
     case "--html" :: tail =>
       val (path, remaining) = tail match
         case p :: r if !p.startsWith("--") => (p, r)
         case _                             => ("", tail)
-      StateT.modify[Either[String, *], ParseState](_.copy(html = Some(path))) >> step(remaining)
+      StateT.modify[EitherStr, ParseState](_.copy(html = Some(path))) >> step(remaining)
 
     case "--local-path" :: path :: tail =>
       setSource(RepositorySource.Local(Path.of(path))) >> step(tail)
@@ -68,7 +70,7 @@ object CliArgs:
       parseGitHubUrl(url) >> step(tail)
 
     case other :: _ =>
-      StateT.liftF[Either[String, *], ParseState, Unit](Left(s"Unrecognized argument: $other"))
+      StateT.liftF[EitherStr, ParseState, Unit](Left(s"Unrecognized argument: $other"))
 
   def parse(args: List[String]): Either[String, Command] =
     step(args).run(ParseState.empty).flatMap { case (state, _) =>
