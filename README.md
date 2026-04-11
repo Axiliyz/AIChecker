@@ -11,14 +11,29 @@ BlindJudge анализирует Scala-репозиторий по **32 эвр�
 AI score: 78%
 Confidence: 72%
 Explanation: Высокая вероятность AI-генерации. Ключевые маркеры: M-1.4 (95%), M-0.1 (90%), M-3.3 (85%).
-Level scores: 1=0.65, 2=0.82, 3=0.71, 4=0.55, 5=0.40
+Level scores: Lexical=0.65, Syntactic=0.82, Structural=0.71, Semantic=0.55, Statistical=0.40
+Markers:
+  - M-1.4: Boot.scala:5 implicit val serviceLayer: ZLayer[...]
+  - M-0.1: Main.scala:1 // ===========================================
+  - M-3.3: UserService.scala: forks=3 supervision=0
 ```
 
 ## Требования
 
 - **JDK 21+** (или GraalVM 21+)
 - **SBT 1.9+**
-- **Git** (для анализа git-истории и клонирования GitHub-репозиториев)
+- **Git** (опционально: для анализа git-истории. JGit используется для клонирования GitHub-репозиториев без системного git)
+
+**Основные зависимости** (из `build.sbt`):
+
+| Библиотека | Версия | Назначение |
+|-----------|--------|------------|
+| ZIO | 2.0.22 | Effect system, structured concurrency |
+| zio-json | 0.6.2 | JSON-сериализация |
+| Scalameta | 4.9.9 | AST-парсинг Scala-кода |
+| JGit | 6.10.0 | Клонирование репозиториев, git metadata |
+| Typesafe Config | 1.4.3 | HOCON конфигурация |
+| cats-core | 2.12.0 | Writer Monad для накопления evidence в правилах |
 
 ## Быстрый старт
 
@@ -36,8 +51,11 @@ sbt assembly
 ### Запуск
 
 ```bash
-# Анализ локального проекта
+# Анализ локального проекта (Linux/macOS)
 sbt "run --local-path /path/to/scala-project"
+
+# Анализ локального проекта (Windows)
+sbt "run --local-path C:/path/to/scala-project"
 
 # Анализ GitHub-репозитория
 sbt "run --repo-url https://github.com/owner/repo"
@@ -48,7 +66,7 @@ sbt "run https://github.com/owner/repo"
 # JSON-вывод
 sbt "run --local-path /path/to/project --json"
 
-# HTML-отчёт (откроется в браузере)
+# HTML-отчёт (откроется в браузере, имя файла генерируется автоматически)
 sbt "run --local-path /path/to/project --html"
 
 # HTML-отчёт в конкретный файл
@@ -58,7 +76,11 @@ sbt "run --local-path /path/to/project --html report.html"
 ### Через fat JAR
 
 ```bash
+# Linux/macOS
 java -jar target/scala-3.3.6/blindjudge.jar --local-path /path/to/project --html
+
+# Windows
+java -jar target/scala-3.3.6/blindjudge.jar --local-path C:/path/to/project --html
 ```
 
 ### Batch-режим
@@ -117,13 +139,13 @@ Boot (entrypoint)
 
 32 правила сгруппированы в 5 уровней детекции. Каждый уровень вносит свою долю в итоговый скор:
 
-| Уровень | Вес | Что детектирует | Примеры правил |
-|---------|-----|-----------------|----------------|
-| **Lexical** (0.10) | Паттерны в тексте/комментариях | Section delimiters (`// ====`), комментарий перед каждым методом, placeholder-значения, UPPER_CASE константы |
-| **Syntactic** (0.25) | Конструкции языка | Scala 2 синтаксис в Scala 3 проекте (`implicit`, `extends App`), explicit `return`, `throw new`, `var`-аккумуляторы, `if (cond)` вместо `if cond` |
-| **Structural** (0.35) | Архитектурные паттерны | Trait:Impl = 1:2 (Live + Test), companion object с ZLayer + given + factory, dead абстракции, unused sealed subtypes |
-| **Semantic** (0.20) | Смысловые аномалии | `import cats` в ZIO-проекте, симметричные JSON-кодеки с неиспользуемым направлением, fork без supervision |
-| **Statistical** (0.10) | Статистические метрики | Энтропия идентификаторов, сжатая git-история (4+ коммита за 1 час) |
+| Уровень | Вес | Правил | Что детектирует | Примеры |
+|---------|-----|--------|-----------------|---------|
+| **Lexical** | 0.10 | 9 | Паттерны в тексте/комментариях | Section delimiters (`// ====`), комментарий перед каждым методом, placeholder-значения, UPPER_CASE константы |
+| **Syntactic** | 0.25 | 12 | Конструкции языка | Scala 2 синтаксис в Scala 3 проекте (`implicit`, `extends App`), explicit `return`, `throw new`, `if (cond)` вместо `if cond` |
+| **Structural** | 0.35 | 6 | Архитектурные паттерны | Trait:Impl = 1:2 (Live + Test), companion object с ZLayer + given + factory, dead абстракции, unused sealed subtypes |
+| **Semantic** | 0.20 | 4 | Смысловые аномалии | `import cats` в ZIO-проекте, симметричные JSON-кодеки с неиспользуемым направлением, fork без supervision |
+| **Statistical** | 0.10 | 2 | Статистические метрики | Энтропия идентификаторов, сжатая git-история (4+ коммита за 1 час) |
 
 ### Почему эти правила
 
@@ -132,7 +154,7 @@ AI-модели (GPT-4, Claude, Copilot) при генерации Scala-код�
 - **Scala 2 идиомы в Scala 3 проекте** — модели обучены преимущественно на Scala 2 корпусе и генерируют `implicit`, `sealed abstract class`, `extends App`
 - **Избыточное документирование** — комментарий перед каждым методом, нарративные step-by-step объяснения
 - **Шаблонная структура** — одинаковая длина методов, одинаковый размер файлов, Live + Test реализация для каждого trait
-- **Java-измы** — `throw new`, `return`, `var`-аккумуляторы, `UPPER_CASE` константы
+- **Java-измы** — `throw new`, `return`, `final override`, `UPPER_CASE` константы
 - **Scaffolding-мусор** — placeholder-значения (`example.com`), markdown в block-комментариях, unused sealed subtypes
 
 ### Конфигурация правил
@@ -168,12 +190,20 @@ ai-detector {
 
 ### Scala 3.3.6 + ZIO 2
 
-**Почему**: ZIO даёт типизированные ошибки (`IO[DetectionError, A]`), structured concurrency для параллельного анализа, и composable effects. Scala 3 — для opaque types, enums, extension methods.
+**Почему**: ZIO даёт типизированные ошибки (`IO[DetectionError, A]`), structured concurrency для параллельного запуска правил (`ZIO.foreachPar`), и composable effects. Scala 3 — для opaque types, enums, extension methods.
 
 **Альтернативы**:
 - **cats-effect 3 + fs2** — более лёгкий, но нет typed error channel из коробки. Пришлось бы оборачивать в `EitherT` или использовать `MonadError`.
 - **Kotlin + Arrow** — схожая функциональность, но Scala лучше подходит для анализа Scala-кода (scalameta — native Scala library).
 - **Python + tree-sitter** — проще в разработке, но tree-sitter не имеет полноценного Scala-парсера с типами.
+
+### Writer Monad для оценки правил
+
+Каждое правило реализует `evaluatePure(context): WriterT[Option, Vector[String], Double]`:
+- `None` — правило не сработало (silent)
+- `Some((evidence, probability))` — правило сработало, накоплены доказательства
+
+Это позволяет писать правила как чистые for-comprehension цепочки с `guard` (short-circuit) и `tell` (накопление evidence) без явных `if`/`else` и изменяемого состояния.
 
 ### Scalameta 4.9.9 для AST-анализа
 
@@ -255,22 +285,28 @@ ai-detector {
 ```
 src/main/scala/com/blindjudge/
 ├── Boot.scala                          # Entry point, CLI, рендеринг
+├── CliArgs.scala                       # Парсер аргументов командной строки (State Monad)
 ├── application/service/
 │   ├── AIDetectionService.scala        # Оркестратор анализа
-│   └── ScoreAggregator.scala           # Формулы скоринга
+│   └── ScoreAggregator.scala           # Формулы взвешенного скоринга
 ├── domain/
+│   ├── config/Configs.scala            # AppConfig, ThresholdConfig, LevelWeightsConfig
 │   ├── error/DetectionError.scala      # Sealed hierarchy ошибок
-│   ├── model/                          # Типы: Result, Marker, Level, URL, Snapshot
-│   └── ports/AIDetectionPort.scala     # Контракт анализа
+│   ├── model/                          # Типы: AIDetectionResult, DetectedMarker, DetectionLevel, ...
+│   └── ports/                          # Контракты: AIDetectionPort, RuleEnginePort, ...
 └── infrastructure/
     ├── ai_detection/
-    │   ├── analysis/                   # ScalaMeta парсер, TreeTraversal
-    │   ├── git/                        # Clone, snapshot, git metadata
-    │   ├── rules/                      # 32 правила детекции
+    │   ├── analysis/                   # ScalaMetaAnalyzer, TreeTraversal, ParsedScalaFile
+    │   ├── git/                        # RepositoryMaterializer, SnapshotLoader, GitMetadataReader
+    │   ├── rules/                      # 32 правила (LexicalRules, SyntacticRules, …, RuleCatalog)
+    │   ├── RuleEngineAdapter.scala     # Запуск правил параллельно через ZIO
     │   └── JsonCodecs.scala            # zio-json encoders
-    └── config/AppConfig.scala          # Загрузка HOCON конфигурации
+    ├── config/AppConfigLoader.scala    # Загрузка HOCON → AppConfig
+    └── report/
+        ├── TextReportRenderer.scala    # Text / JSON вывод
+        └── HtmlReportRenderer.scala    # HTML-отчёт с Tailwind CSS
 
-src/test/scala/com/blindjudge/         # ~85 тестов (ZIO Test + ScalaCheck)
+src/test/scala/com/blindjudge/         # Тесты: ZIO Test + ScalaCheck
 ```
 
 ## Ограничения
