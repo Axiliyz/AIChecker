@@ -9,7 +9,6 @@ project/project/
 .bloop/
 .sbtboot/
 .sbtglobal/
-.claude/
 .cache/
 report_*.html
 analyze.py
