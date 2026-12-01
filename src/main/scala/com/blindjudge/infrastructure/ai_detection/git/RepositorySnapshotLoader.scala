@@ -16,8 +16,6 @@ final class RepositorySnapshotLoader(
   config: AnalysisConfig,
   gitMetadataReader: GitMetadataReader
 ) extends SnapshotLoaderPort:
-  private val ExcludedDirs = Set(".git", "target", ".bloop", ".metals", ".idea", "node_modules")
-
   def load(root: Path): IO[DetectionError, RepositorySnapshot] =
     for
       scalaFiles <- ZIO.attemptBlocking(collectScalaFiles(root))
@@ -32,10 +30,6 @@ final class RepositorySnapshotLoader(
       gitMetadata = gitMetadata
     )
 
-  private def isExcluded(root: Path, path: Path): Boolean =
-    val relative = root.relativize(path)
-    (0 until relative.getNameCount).exists(i => ExcludedDirs.contains(relative.getName(i).toString))
-
   private val MaxWalkDepth = 20
 
   private def collectScalaFiles(root: Path): Vector[SourceFile] =
@@ -43,7 +37,7 @@ final class RepositorySnapshotLoader(
     try
       stream.iterator().asScala
         .filter(path => Files.isRegularFile(path) && (path.getFileName.toString.endsWith(".scala") || path.getFileName.toString.endsWith(".sc")))
-        .filterNot(isExcluded(root, _))
+        .filterNot(RepositorySnapshotLoader.isExcluded(root, _))
         .filter(path => Files.size(path) <= config.maxFileSizeBytes)
         .take(config.maxFiles)
         .map { path =>
@@ -60,6 +54,17 @@ final class RepositorySnapshotLoader(
     val stream = Files.walk(root)
     try
       stream.iterator().asScala.exists { path =>
-        !isExcluded(root, path) && Files.isRegularFile(path) && path.getFileName.toString == "application.conf"
+        !RepositorySnapshotLoader.isExcluded(root, path) && Files.isRegularFile(path) && path.getFileName.toString == "application.conf"
       }
     finally stream.close()
+
+object RepositorySnapshotLoader:
+  private val ExcludedDirs = Set("target", "node_modules")
+
+  // Скрытые папки (.git, .cache с клонами чужих репозиториев, .bsp, .metals) — не код проекта
+  private[git] def isExcluded(root: Path, path: Path): Boolean =
+    val relative = root.relativize(path)
+    (0 until relative.getNameCount - 1).exists { i =>
+      val name = relative.getName(i).toString
+      name.startsWith(".") || ExcludedDirs.contains(name)
+    }

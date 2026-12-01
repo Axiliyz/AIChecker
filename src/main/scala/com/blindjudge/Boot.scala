@@ -41,11 +41,8 @@ object Boot extends ZIOAppDefault:
             case Right(command) =>
               val isBatch = command.source match
                 case RepositorySource.Local(path) =>
-                  Files.isDirectory(path) && {
-                    val stream = Files.list(path)
-                    try stream.iterator().asScala.exists(p => Files.isDirectory(p) && hasScalaFiles(p))
-                    finally stream.close()
-                  }
+                  // Папка с build.sbt сама является проектом, даже если в ней есть src/ со Scala-файлами
+                  Files.isDirectory(path) && !Files.exists(path.resolve("build.sbt")) && submissionDirs(path).nonEmpty
                 case _ => false
               if isBatch then runBatch(service, command) else runSingle(service, command)
         }
@@ -61,7 +58,6 @@ object Boot extends ZIOAppDefault:
       config                 = config
     )
 
-  // ---------- single-project mode -------------------------------------------
 
   private def runSingle(service: AIDetectionService, command: CliArgs.Command) =
     service
@@ -76,7 +72,6 @@ object Boot extends ZIOAppDefault:
       }
       .as(ExitCode.success)
 
-  // ---------- batch mode ----------------------------------------------------
 
   private def runBatch(service: AIDetectionService, command: CliArgs.Command) =
     val rootPathEffect = command.source match
@@ -85,9 +80,7 @@ object Boot extends ZIOAppDefault:
 
     rootPathEffect.flatMap { rootPath =>
       val subdirs = {
-        val stream = Files.list(rootPath)
-        try stream.iterator().asScala.filter(Files.isDirectory(_)).toVector.sortBy(_.getFileName.toString)
-        finally stream.close()
+        submissionDirs(rootPath)
       }
 
       ZIO
@@ -122,7 +115,16 @@ object Boot extends ZIOAppDefault:
         .as(ExitCode.success)
     }
 
-  // ---------- helpers -------------------------------------------------------
+
+  // Работы студентов: видимые подпапки, в которых есть Scala-код (.git, .idea, target и т.п. пропускаются)
+  private[blindjudge] def submissionDirs(root: Path): Vector[Path] =
+    val stream = Files.list(root)
+    try
+      stream.iterator().asScala
+        .filter(p => Files.isDirectory(p) && !p.getFileName.toString.startsWith(".") && hasScalaFiles(p))
+        .toVector
+        .sortBy(_.getFileName.toString)
+    finally stream.close()
 
   private def hasScalaFiles(dir: Path): Boolean =
     try

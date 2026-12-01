@@ -25,9 +25,9 @@ object HtmlReportRenderer:
       val mc = scoreColor(m.aiProbability)
       val ev = escHtml(m.evidence.split("; ").take(2).mkString("; "))
       s"""<tr class="border-b border-slate-700/50">
-          <td class="py-2 px-3 font-mono text-blue-300 text-xs">${escHtml(m.id)}</td>
+          <td class="py-2 px-3 font-mono text-slate-300 text-xs">${escHtml(m.id)}</td>
           <td class="py-2 px-3 text-slate-300 text-xs">${escHtml(m.name)}</td>
-          <td class="py-2 px-3 text-center"><span style="color:$mc" class="font-bold text-xs">${mp}%</span></td>
+          <td class="py-2 px-3 text-center"><span style="color:$mc" class="font-medium text-xs">${mp}%</span></td>
           <td class="py-2 px-3 text-slate-400 text-xs font-mono">$ev</td>
         </tr>"""
     }.mkString("\n")
@@ -35,7 +35,7 @@ object HtmlReportRenderer:
     val filesHtml = result.perFileResults.zipWithIndex.map { (f, idx) =>
       val fp    = (f.score * 100).round
       val fc    = scoreColor(f.score)
-      val fms   = f.markers.take(4).map(m => s"""<span class="font-mono text-blue-300 text-xs">${m.id}</span>""").mkString(" ")
+      val fms   = f.markers.take(4).map(m => s"""<span class="font-mono text-slate-300 text-xs">${m.id}</span>""").mkString(" ")
       val lines = readFileLines(localPath, f.fileName)
       val hot   = hotLines(f.markers)
       val hasCode = lines.nonEmpty
@@ -76,8 +76,8 @@ object HtmlReportRenderer:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BlindJudge — ${escHtml(name)}</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <style>
+$utilityCss
   body { background: #0f172a; color: #e2e8f0; font-family: 'Inter', system-ui, sans-serif; }
   .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -109,9 +109,7 @@ function toggleCode(idx) {
 
   <div class="flex items-center justify-between mb-8">
     <div>
-      <h1 class="text-3xl font-bold text-white tracking-tight">
-        <span class="text-blue-400">Blind</span>Judge
-      </h1>
+      <h1 class="text-2xl font-semibold text-white">BlindJudge</h1>
       <p class="text-slate-400 mt-1 text-sm">Детектор AI-кода · Отчёт от $ts</p>
     </div>
   </div>
@@ -119,11 +117,11 @@ function toggleCode(idx) {
   <!-- Score banner -->
   <div class="card p-6 mb-6 flex items-center gap-8">
     <div class="text-center">
-      <div class="text-7xl font-black" style="color:$color">${pct}%</div>
+      <div class="text-6xl font-semibold tabular-nums" style="color:$color">${pct}%</div>
       <div class="text-slate-400 text-sm mt-1">$label</div>
     </div>
     <div class="flex-1">
-      <h2 class="text-2xl font-bold text-white font-mono mb-1">${escHtml(name)}</h2>
+      <h2 class="text-2xl font-medium text-white font-mono mb-1">${escHtml(name)}</h2>
       <div class="text-slate-400 text-sm mb-1">
         Уверенность: <span class="text-slate-200">${confPct}%</span>
       </div>
@@ -134,12 +132,12 @@ function toggleCode(idx) {
   <div class="grid grid-cols-2 gap-6 mb-6">
     <!-- Level scores -->
     <div class="card p-5">
-      <h3 class="text-slate-400 text-xs uppercase tracking-wider font-semibold mb-4">Уровни детекции</h3>
+      <h3 class="text-slate-400 text-sm font-medium mb-4">Уровни детекции</h3>
       $levelsHtml
     </div>
     <!-- Per-file -->
     <div class="card p-5">
-      <h3 class="text-slate-400 text-xs uppercase tracking-wider font-semibold mb-4">По файлам</h3>
+      <h3 class="text-slate-400 text-sm font-medium mb-4">По файлам</h3>
       ${if filesHtml.isEmpty then """<div class="text-slate-500 text-xs">Нет данных</div>""" else filesHtml}
     </div>
   </div>
@@ -148,7 +146,7 @@ function toggleCode(idx) {
   ${if markersHtml.isEmpty then "" else
     s"""<div class="card overflow-hidden mb-6">
     <div class="p-4 border-b border-slate-700">
-      <h3 class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Сработавшие маркеры</h3>
+      <h3 class="text-slate-400 text-sm font-medium">Сработавшие маркеры</h3>
     </div>
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
@@ -202,23 +200,21 @@ function toggleCode(idx) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BlindJudge — Отчёт</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <style>
+$utilityCss
   body { background: #0f172a; color: #e2e8f0; font-family: 'Inter', system-ui, sans-serif; }
   .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; }
   tr { transition: background 0.15s; }
-  tr:hover td { background: #1e3a5f !important; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px;
-            font-weight: 600; letter-spacing: 0.03em; }
+  tr:hover td { background: #273449 !important; }
+  .badge { font-size: 13px; font-weight: 500; }
   .sort-btn { cursor: pointer; user-select: none; }
   .sort-btn:hover { color: #60a5fa; }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: #1e293b; }
   ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
   .progress-bar { height: 6px; border-radius: 3px; transition: width 0.4s ease; }
-  .marker-chip { display: inline-block; background: #1e3a5f; border: 1px solid #2563eb33;
-                  color: #93c5fd; padding: 1px 7px; border-radius: 5px; font-size: 11px;
-                  font-family: monospace; margin: 1px; }
+  .marker-chip { display: inline-block; color: #94a3b8; font-size: 12px;
+                  font-family: ui-monospace, monospace; margin-right: 8px; }
   $codeViewerCss
   .code-viewer { margin-top:4px; margin-bottom:8px; }
   .file-block .arrow { transition: transform 0.15s; }
@@ -231,9 +227,7 @@ function toggleCode(idx) {
   <!-- Header -->
   <div class="flex items-center justify-between mb-8">
     <div>
-      <h1 class="text-3xl font-bold text-white tracking-tight">
-        <span class="text-blue-400">Blind</span>Judge
-      </h1>
+      <h1 class="text-2xl font-semibold text-white">BlindJudge</h1>
       <p class="text-slate-400 mt-1 text-sm">Детектор AI-кода · Отчёт от $ts</p>
     </div>
     <button onclick="exportCSV()"
@@ -242,40 +236,40 @@ function toggleCode(idx) {
     </button>
   </div>
 
-  <!-- Summary cards -->
-  <div class="grid grid-cols-4 gap-4 mb-8">
-    <div class="card p-5">
-      <div class="text-slate-400 text-xs font-semibold uppercase tracking-widest mb-1">Всего</div>
-      <div class="text-4xl font-bold text-white">$total</div>
+  <!-- Summary -->
+  <div class="flex flex-wrap items-start gap-x-12 gap-y-4 mb-8">
+    <div>
+      <div class="text-slate-400 text-sm mb-1">Высокий риск</div>
+      <div class="text-3xl font-medium text-red-400 tabular-nums">$high</div>
     </div>
-    <div class="card p-5">
-      <div class="text-slate-400 text-xs font-semibold uppercase tracking-widest mb-1">Высокий риск</div>
-      <div class="text-4xl font-bold text-red-400">$high</div>
+    <div>
+      <div class="text-slate-400 text-sm mb-1">Средний</div>
+      <div class="text-3xl font-medium text-slate-200 tabular-nums">$med</div>
     </div>
-    <div class="card p-5">
-      <div class="text-slate-400 text-xs font-semibold uppercase tracking-widest mb-1">Средний риск</div>
-      <div class="text-4xl font-bold text-amber-400">$med</div>
+    <div>
+      <div class="text-slate-400 text-sm mb-1">Низкий</div>
+      <div class="text-3xl font-medium text-slate-200 tabular-nums">$low</div>
     </div>
-    <div class="card p-5">
-      <div class="text-slate-400 text-xs font-semibold uppercase tracking-widest mb-1">Низкий риск</div>
-      <div class="text-4xl font-bold text-emerald-400">$low</div>
+    <div>
+      <div class="text-slate-400 text-sm mb-1">Всего работ</div>
+      <div class="text-3xl font-medium text-slate-400 tabular-nums">$total</div>
     </div>
   </div>
 
   <!-- Table -->
   <div class="card overflow-hidden">
     <div class="p-4 border-b border-slate-700 flex items-center gap-3">
-      <input id="search" type="text" placeholder="Поиск по имени папки..."
+      <input id="search" type="text" placeholder="Поиск по папке"
         onkeyup="filterTable()"
         class="bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 w-72"/>
-      <span class="text-slate-500 text-sm ml-auto">Кликни на строку — детали</span>
+      <span class="text-slate-500 text-sm ml-auto">Нажмите на строку, чтобы открыть подробности</span>
     </div>
     <div class="overflow-x-auto">
       <table class="w-full text-sm" id="mainTable">
         <thead>
-          <tr class="text-slate-400 text-xs uppercase tracking-wider border-b border-slate-700">
+          <tr class="text-slate-400 text-sm font-medium border-b border-slate-700">
             <th class="px-5 py-3 text-left sort-btn" onclick="sortTable('name')">Папка ↕</th>
-            <th class="px-5 py-3 text-left sort-btn" onclick="sortTable('score')">Score ↕</th>
+            <th class="px-5 py-3 text-left sort-btn" onclick="sortTable('score')">Оценка ↕</th>
             <th class="px-5 py-3 text-left">Уровень</th>
             <th class="px-5 py-3 text-left">Маркеры</th>
           </tr>
@@ -310,7 +304,7 @@ function buildRows(data) {
     const pct = Math.round(r.score * 100);
     const color = r.score >= 0.70 ? '#ef4444' : r.score >= 0.40 ? '#f59e0b' : '#22c55e';
     const label = r.score >= 0.70 ? 'Высокий' : r.score >= 0.40 ? 'Средний' : 'Низкий';
-    const labelColor = r.score >= 0.70 ? 'bg-red-900 text-red-300' : r.score >= 0.40 ? 'bg-amber-900 text-amber-300' : 'bg-emerald-900 text-emerald-300';
+    const labelColor = r.score >= 0.70 ? 'text-red-300' : 'text-slate-400';
     const markers = (r.markers || []).slice(0, 5).map(m => '<span class="marker-chip">' + m + '</span>').join('');
     const tr = document.createElement('tr');
     tr.style.cursor = 'pointer';
@@ -321,7 +315,7 @@ function buildRows(data) {
           '<div class="w-24 bg-slate-700 rounded-full overflow-hidden">' +
             '<div class="progress-bar" style="width:' + pct + '%;background:' + color + '"></div>' +
           '</div>' +
-          '<span class="font-bold text-base" style="color:' + color + '">' + pct + '%</span>' +
+          '<span class="font-medium tabular-nums" style="color:' + color + '">' + pct + '%</span>' +
         '</div>' +
       '</td>' +
       '<td style="background:#1e293b" class="px-5 py-3"><span class="badge ' + labelColor + '">' + label + '</span></td>' +
@@ -351,15 +345,15 @@ function filterTable() {
 function openModal(r) {
   const pct = Math.round(r.score * 100);
   const color = r.score >= 0.70 ? '#ef4444' : r.score >= 0.40 ? '#f59e0b' : '#22c55e';
-  const levelNames = {1:'Lexical',2:'Syntactic',3:'Structural',4:'Statistical'};
-  const levelColors = {1:'#818cf8',2:'#60a5fa',3:'#34d399',4:'#fb923c'};
+  const levelNames = {1:'Лексический',2:'Синтаксический',3:'Структурный',4:'Статистический'};
+  const levelBarColor = '#94a3b8';
 
   const levelsHtml = Object.entries(r.levels || {}).map(([k,v]) => {
     const lp = Math.round(v * 100);
     const name = levelNames[k] || k;
-    const col = levelColors[k] || '#94a3b8';
+    const col = levelBarColor;
     return '<div class="flex items-center gap-3 mb-2">' +
-      '<span class="text-slate-400 text-xs w-24">' + name + '</span>' +
+      '<span class="text-slate-400 text-xs w-28">' + name + '</span>' +
       '<div class="flex-1 bg-slate-700 rounded-full overflow-hidden h-2">' +
         '<div style="width:' + lp + '%;background:' + col + ';height:100%;border-radius:3px"></div>' +
       '</div>' +
@@ -369,16 +363,18 @@ function openModal(r) {
 
   const markersHtml = (r.markerDetails || []).map(m =>
     '<tr class="border-b border-slate-700/50">' +
-      '<td class="py-2 px-3 font-mono text-blue-300 text-xs">' + m.id + '</td>' +
+      '<td class="py-2 px-3 font-mono text-slate-300 text-xs">' + m.id + '</td>' +
       '<td class="py-2 px-3 text-slate-300 text-xs">' + m.name + '</td>' +
       '<td class="py-2 px-3 text-center">' +
-        '<span style="color:' + (m.prob >= 0.7 ? '#ef4444' : m.prob >= 0.4 ? '#f59e0b' : '#22c55e') + '" class="font-bold text-xs">' + Math.round(m.prob*100) + '%</span>' +
+        '<span style="color:' + (m.prob >= 0.7 ? '#ef4444' : m.prob >= 0.4 ? '#f59e0b' : '#22c55e') + '" class="font-medium text-xs">' + Math.round(m.prob*100) + '%</span>' +
       '</td>' +
       '<td class="py-2 px-3 text-slate-400 text-xs font-mono">' + (m.evidence || '') + '</td>' +
     '</tr>'
   ).join('');
 
   const hotLineRe = /:(\\d+)[\\s;,]/g;
+  // Длинные пути различаются только в конце, поэтому показываем папку и имя файла
+  const shortName = n => { const s = n.split('/'); return s.length > 3 ? '…/' + s.slice(-2).join('/') : n; };
   const filesHtml = (r.files || []).map((f, fi) => {
     const fp = Math.round(f.score * 100);
     const fc = f.score >= 0.70 ? '#ef4444' : f.score >= 0.40 ? '#f59e0b' : '#22c55e';
@@ -403,7 +399,7 @@ function openModal(r) {
     }
     return '<div class="file-block border-b border-slate-700/40">' +
       '<div class="flex items-center gap-3 py-2 hover:bg-slate-700/20"' + clickAttr + '>' +
-        '<span class="text-slate-300 text-xs font-mono truncate flex-1">' + f.name + '</span>' +
+        '<span class="text-slate-300 text-xs font-mono truncate flex-1" title="' + f.name + '">' + shortName(f.name) + '</span>' +
         '<div class="w-20 bg-slate-700 rounded-full overflow-hidden h-1.5 flex-shrink-0">' +
           '<div style="width:' + fp + '%;background:' + fc + ';height:100%"></div>' +
         '</div>' +
@@ -416,22 +412,22 @@ function openModal(r) {
   document.getElementById('modalContent').innerHTML =
     '<div class="flex items-start gap-6 mb-6">' +
       '<div>' +
-        '<h2 class="text-2xl font-bold text-white mb-1 font-mono">' + r.name + '</h2>' +
+        '<h2 class="text-2xl font-medium text-white mb-1 font-mono">' + r.name + '</h2>' +
         '<div class="text-slate-400 text-sm">Уверенность: <span class="text-slate-200">' + Math.round((r.confidence||0)*100) + '%</span></div>' +
         '<div class="text-slate-400 text-sm mt-1">' + (r.explanation || '') + '</div>' +
       '</div>' +
       '<div class="ml-auto text-center">' +
-        '<div class="text-6xl font-black" style="color:' + color + '">' + pct + '%</div>' +
+        '<div class="text-6xl font-semibold tabular-nums" style="color:' + color + '">' + pct + '%</div>' +
         '<div class="text-slate-400 text-xs mt-1">' + (r.score >= 0.70 ? 'Высокий риск' : r.score >= 0.40 ? 'Средний риск' : 'Низкий риск') + '</div>' +
       '</div>' +
     '</div>' +
     '<div class="grid grid-cols-2 gap-6 mb-6">' +
-      '<div><h3 class="text-slate-400 text-xs uppercase tracking-wider font-semibold mb-3">Уровни детекции</h3>' +
+      '<div><h3 class="text-slate-400 text-sm font-medium mb-3">Уровни детекции</h3>' +
         (levelsHtml || '<div class="text-slate-500 text-xs">Нет данных</div>') + '</div>' +
-      '<div><h3 class="text-slate-400 text-xs uppercase tracking-wider font-semibold mb-3">По файлам</h3>' +
+      '<div><h3 class="text-slate-400 text-sm font-medium mb-3">По файлам</h3>' +
         (filesHtml || '<div class="text-slate-500 text-xs">Нет данных</div>') + '</div>' +
     '</div>' +
-    (markersHtml ? '<h3 class="text-slate-400 text-xs uppercase tracking-wider font-semibold mb-2">Сработавшие маркеры</h3>' +
+    (markersHtml ? '<h3 class="text-slate-400 text-sm font-medium mb-2">Сработавшие маркеры</h3>' +
       '<div class="overflow-x-auto rounded-lg border border-slate-700"><table class="w-full text-sm">' +
         '<thead><tr class="text-slate-500 text-xs border-b border-slate-700">' +
           '<th class="py-2 px-3 text-left">ID</th><th class="py-2 px-3 text-left">Название</th>' +
@@ -463,7 +459,7 @@ function toggleBatchCode(id) {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
 function exportCSV() {
-  const header = ['Папка','Score %','Уровень','Маркеры'];
+  const header = ['Папка','Оценка, %','Уровень','Маркеры'];
   const rows = DATA.map(r => [
     r.name,
     Math.round(r.score * 100),
@@ -483,16 +479,12 @@ buildRows(sorted);
 </body>
 </html>"""
 
-  // ---------- shared helpers -------------------------------------------------
 
   private val LevelNames  = Map(
-    DetectionLevel.Lexical -> "Lexical", DetectionLevel.Syntactic -> "Syntactic",
-    DetectionLevel.Structural -> "Structural", DetectionLevel.Statistical -> "Statistical"
+    DetectionLevel.Lexical -> "Лексический", DetectionLevel.Syntactic -> "Синтаксический",
+    DetectionLevel.Structural -> "Структурный", DetectionLevel.Statistical -> "Статистический"
   )
-  private val LevelColors = Map(
-    DetectionLevel.Lexical -> "#818cf8", DetectionLevel.Syntactic -> "#60a5fa",
-    DetectionLevel.Structural -> "#34d399", DetectionLevel.Statistical -> "#fb923c"
-  )
+  private val LevelBarColor = "#94a3b8"
 
   private def scoreColor(score: Double): String =
     if score >= 0.70 then "#ef4444" else if score >= 0.40 then "#f59e0b" else "#22c55e"
@@ -504,15 +496,63 @@ buildRows(sorted);
     levelScores.toSeq.sortBy(_._1.index).map { (k, v) =>
       val lp   = (v * 100).round
       val lname = LevelNames.getOrElse(k, k.toString)
-      val lcol  = LevelColors.getOrElse(k, "#94a3b8")
+      val lcol  = LevelBarColor
       s"""<div class="flex items-center gap-3 mb-2">
-          <span class="text-slate-400 text-xs w-24">$lname</span>
+          <span class="text-slate-400 text-xs w-28">$lname</span>
           <div class="flex-1 bg-slate-700 rounded-full overflow-hidden h-2">
             <div style="width:${lp}%;background:$lcol;height:100%;border-radius:3px"></div>
           </div>
           <span class="text-xs font-mono w-10 text-right" style="color:$lcol">${lp}%</span>
         </div>"""
     }.mkString("\n")
+
+  // Только используемые утилиты: отчёт должен открываться без интернета
+  private val utilityCss: String =
+    """*,::before,::after { box-sizing:border-box; border:0 solid #334155; }
+  body,h1,h2,h3,p { margin:0; } table { border-collapse:collapse; } th { font-weight:inherit; text-align:inherit; }
+  button,input { font:inherit; color:inherit; background:none; }
+  .absolute{position:absolute} .relative{position:relative} .fixed{position:fixed} .inset-0{inset:0}
+  .top-4{top:1rem} .right-4{right:1rem} .z-50{z-index:50}
+  .flex{display:flex} .grid{display:grid} .hidden{display:none}
+  .flex-1{flex:1 1 0%} .flex-shrink-0{flex-shrink:0} .flex-wrap{flex-wrap:wrap}
+  .grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gap-2{gap:.5rem} .gap-3{gap:.75rem} .gap-6{gap:1.5rem} .gap-8{gap:2rem} .gap-x-12{column-gap:3rem} .gap-y-4{row-gap:1rem}
+  .items-center{align-items:center} .items-end{align-items:flex-end} .items-start{align-items:flex-start}
+  .justify-between{justify-content:space-between} .justify-center{justify-content:center}
+  .backdrop-blur-sm{backdrop-filter:blur(4px)} .bg-black\/70{background:rgba(0,0,0,.7)}
+  .bg-slate-700{background:#334155} .bg-slate-800\/50{background:rgba(30,41,59,.5)}
+  .border{border-width:1px} .border-b{border-bottom-width:1px}
+  .border-slate-600{border-color:#475569} .border-slate-700{border-color:#334155}
+  .border-slate-700\/40{border-color:rgba(51,65,85,.4)} .border-slate-700\/50{border-color:rgba(51,65,85,.5)}
+  .focus\:border-blue-500:focus{border-color:#3b82f6} .focus\:outline-none:focus{outline:2px solid transparent}
+  .hover\:bg-slate-600:hover{background:#475569} .hover\:bg-slate-700\/20:hover{background:rgba(51,65,85,.2)}
+  .hover\:text-white:hover{color:#fff}
+  .font-medium{font-weight:500} .font-semibold{font-weight:600}
+  .font-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .h-1\.5{height:.375rem} .h-2{height:.5rem} .leading-none{line-height:1}
+  .max-h-\[90vh\]{max-height:90vh} .max-w-4xl{max-width:56rem} .max-w-7xl{max-width:80rem} .min-h-screen{min-height:100vh}
+  .mb-1{margin-bottom:.25rem} .mb-2{margin-bottom:.5rem} .mb-3{margin-bottom:.75rem} .mb-4{margin-bottom:1rem}
+  .mb-6{margin-bottom:1.5rem} .mb-8{margin-bottom:2rem} .mt-1{margin-top:.25rem}
+  .ml-auto{margin-left:auto} .mx-auto{margin-left:auto;margin-right:auto}
+  .overflow-hidden{overflow:hidden} .overflow-x-auto{overflow-x:auto} .overflow-y-auto{overflow-y:auto}
+  .p-4{padding:1rem} .p-5{padding:1.25rem} .p-6{padding:1.5rem}
+  .px-3{padding-left:.75rem;padding-right:.75rem} .px-4{padding-left:1rem;padding-right:1rem}
+  .px-5{padding-left:1.25rem;padding-right:1.25rem} .py-2{padding-top:.5rem;padding-bottom:.5rem}
+  .py-3{padding-top:.75rem;padding-bottom:.75rem}
+  .placeholder-slate-500::placeholder{color:#64748b}
+  .rounded-full{border-radius:9999px} .rounded-lg{border-radius:.5rem}
+  .tabular-nums{font-variant-numeric:tabular-nums}
+  .text-xs{font-size:.75rem;line-height:1rem} .text-sm{font-size:.875rem;line-height:1.25rem}
+  .text-xl{font-size:1.25rem;line-height:1.75rem} .text-2xl{font-size:1.5rem;line-height:2rem}
+  .text-3xl{font-size:1.875rem;line-height:2.25rem} .text-5xl{font-size:3rem;line-height:1}
+  .text-6xl{font-size:3.75rem;line-height:1}
+  .text-center{text-align:center} .text-left{text-align:left} .text-right{text-align:right}
+  .text-red-300{color:#fca5a5} .text-red-400{color:#f87171} .text-slate-200{color:#e2e8f0}
+  .text-slate-300{color:#cbd5e1} .text-slate-400{color:#94a3b8} .text-slate-500{color:#64748b} .text-white{color:#fff}
+  .transition-colors{transition:color .15s,background-color .15s,border-color .15s}
+  .truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .w-9{width:2.25rem} .w-10{width:2.5rem} .w-20{width:5rem} .w-24{width:6rem} .w-28{width:7rem}
+  .w-72{width:18rem} .w-full{width:100%}"""
 
   private val codeViewerCss: String =
     """.code-pre { background:#0d1117; border:1px solid #30363d; border-radius:0 0 8px 8px;

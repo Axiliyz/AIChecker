@@ -493,6 +493,20 @@ object DetectionRulesSpec extends ZIOSpecDefault:
           yield assertTrue(result.isEmpty)
         }
       ),
+      suite("BlockCommentWithCodeRule (M-2.6)")(
+        test("detects a markdown fence inside a block comment") {
+          for
+            context <- buildContext("Task.scala" -> "/*\n * ```scala\n * def solve(): Int\n * ```\n */\nobject Task")
+            result <- BlockCommentWithCodeRule.evaluate(context)
+          yield assertTrue(result.isDefined)
+        },
+        test("stays silent when backticks are only inside a string literal") {
+          for
+            context <- buildContext("Rule.scala" -> "object Rule:\n  def isFence(line: String) = line.contains(\"```\")")
+            result <- BlockCommentWithCodeRule.evaluate(context)
+          yield assertTrue(result.isEmpty)
+        }
+      ),
       suite("MarkerRule helper")(
         test("triggered returns None for empty evidence") {
           val defn = MarkerDefinition("test", "test", DetectionLevel.Lexical, 1.0)

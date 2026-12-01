@@ -151,7 +151,7 @@ object FileSizeDispersionRule extends MarkerRule:
     yield probability
 
 // AI models routinely include the task signature inside a /* block comment */ at the
-// top of the file using markdown code fences (```). Markdown syntax has no place in
+// top of the file using markdown code fences (three backticks). Markdown syntax has no place in
 // Scala source files — any triple-backtick line is a near-certain AI task stub.
 object BlockCommentWithCodeRule extends MarkerRule:
   override val definition: MarkerDefinition =
@@ -161,7 +161,8 @@ object BlockCommentWithCodeRule extends MarkerRule:
     val matches = for
       file <- context.snapshot.scalaFiles
       (line, index) <- file.lines.zipWithIndex
-      if line.contains("```")
+      // fence opens the line (after "/*" or "*"); backticks inside a string literal are not a fence
+      if line.trim.stripPrefix("/*").stripPrefix("*").trim.startsWith("```")
     yield s"${file.relativePath}:${index + 1} ${line.trim.take(60)}"
 
     for
