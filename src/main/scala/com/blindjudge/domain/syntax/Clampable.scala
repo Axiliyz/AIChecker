@@ -8,5 +8,4 @@ object Clampable:
     def clamp(value: Double, min: Double, max: Double): Double =
       math.max(min, math.min(max, value))
 
-  extension [A](value: A)(using C: Clampable[A])
-    def clamp(min: A, max: A): A = C.clamp(value, min, max)
+  extension [A](value: A)(using C: Clampable[A]) def clamp(min: A, max: A): A = C.clamp(value, min, max)

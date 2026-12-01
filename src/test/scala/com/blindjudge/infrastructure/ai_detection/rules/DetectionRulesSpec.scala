@@ -5,7 +5,6 @@ import com.blindjudge.domain.model.GitMetadata
 import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.domain.model.RepositorySnapshot
 import com.blindjudge.domain.model.SourceFile
-import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.ScalaMetaAnalyzer
 import com.blindjudge.domain.config.AnalysisConfig
 import com.blindjudge.domain.config.MetricsConfig
@@ -17,8 +16,6 @@ import zio.test.Assertion.*
 import zio.test.ZIOSpecDefault
 import zio.test.assert
 import zio.test.assertTrue
-import zio.test.suite
-import zio.test.test
 
 object DetectionRulesSpec extends ZIOSpecDefault:
   override def spec =
@@ -502,7 +499,9 @@ object DetectionRulesSpec extends ZIOSpecDefault:
         },
         test("stays silent when backticks are only inside a string literal") {
           for
-            context <- buildContext("Rule.scala" -> "object Rule:\n  def isFence(line: String) = line.contains(\"```\")")
+            context <- buildContext(
+              "Rule.scala" -> "object Rule:\n  def isFence(line: String) = line.contains(\"```\")"
+            )
             result <- BlockCommentWithCodeRule.evaluate(context)
           yield assertTrue(result.isEmpty)
         }
@@ -616,10 +615,10 @@ object DetectionRulesSpec extends ZIOSpecDefault:
     analyzer.buildContext(snapshot)
 
   private def buildContextWithGit(
-    commitCount: Int,
-    firstCommitAt: Instant,
-    lastCommitAt: Instant,
-    distinctAuthors: Int
+      commitCount: Int,
+      firstCommitAt: Instant,
+      lastCommitAt: Instant,
+      distinctAuthors: Int
   ) =
     val snapshot = RepositorySnapshot(
       root = Path.of("."),

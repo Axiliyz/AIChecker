@@ -71,10 +71,14 @@ object AppConfigLoader:
         if !mc.hasPath("rules") then Map.empty[String, RuleOverride]
         else
           val rc = mc.getConfig("rules")
-          rc.root().keySet().asScala.map { ruleId =>
-            val ruleConf = rc.getConfig(s""""$ruleId"""")
-            val enabled = if ruleConf.hasPath("enabled") then ruleConf.getBoolean("enabled") else true
-            val weight = if ruleConf.hasPath("weight") then Some(ruleConf.getDouble("weight")) else None
-            ruleId -> RuleOverride(enabled, weight)
-          }.toMap
+          rc.root()
+            .keySet()
+            .asScala
+            .map { ruleId =>
+              val ruleConf = rc.getConfig(s""""$ruleId"""")
+              val enabled = if ruleConf.hasPath("enabled") then ruleConf.getBoolean("enabled") else true
+              val weight = if ruleConf.hasPath("weight") then Some(ruleConf.getDouble("weight")) else None
+              ruleId -> RuleOverride(enabled, weight)
+            }
+            .toMap
       MetricsConfig(levelWeights, rules)

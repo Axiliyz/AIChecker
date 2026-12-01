@@ -2,7 +2,6 @@ package com.blindjudge
 
 import com.blindjudge.application.service.AIDetectionService
 import com.blindjudge.domain.error.DetectionError
-import com.blindjudge.domain.model.AIDetectionResult
 import com.blindjudge.domain.model.RepositorySource
 import com.blindjudge.infrastructure.ai_detection.JsonCodecs.given
 import com.blindjudge.infrastructure.ai_detection.RuleEngineAdapter
@@ -35,7 +34,8 @@ object Boot extends ZIOAppDefault:
         getArgs.map(_.toList).flatMap { args =>
           CliArgs.parse(args) match
             case Left(message) =>
-              Console.printLineError(message + System.lineSeparator() + CliArgs.usage)
+              Console
+                .printLineError(message + System.lineSeparator() + CliArgs.usage)
                 .mapError(e => DetectionError.InvalidInput(e.getMessage))
                 .as(ExitCode.failure)
             case Right(command) =>
@@ -53,17 +53,17 @@ object Boot extends ZIOAppDefault:
     val rules = RuleCatalog.configured(config.metrics)
     new AIDetectionService(
       repositoryMaterializer = new RepositoryMaterializer(config),
-      snapshotLoader         = new RepositorySnapshotLoader(config.analysis, new GitMetadataReader),
-      ruleEngine             = new RuleEngineAdapter(new ScalaMetaAnalyzer(config.analysis), rules, config.analysis.parallelism),
-      config                 = config
+      snapshotLoader = new RepositorySnapshotLoader(config.analysis, new GitMetadataReader),
+      ruleEngine = new RuleEngineAdapter(new ScalaMetaAnalyzer(config.analysis), rules, config.analysis.parallelism),
+      config = config
     )
-
 
   private def runSingle(service: AIDetectionService, command: CliArgs.Command) =
     service
       .analyze(command.source)
       .flatMap { result =>
-        val printEffect = Console.printLine(TextReportRenderer.renderSingle(result, command.json))
+        val printEffect = Console
+          .printLine(TextReportRenderer.renderSingle(result, command.json))
           .mapError(e => DetectionError.InvalidInput(e.getMessage))
         val htmlEffect = writeHtmlReport(command.htmlOut) { (name, localPath) =>
           HtmlReportRenderer.renderSingle(result, name, localPath)
@@ -71,7 +71,6 @@ object Boot extends ZIOAppDefault:
         printEffect *> htmlEffect
       }
       .as(ExitCode.success)
-
 
   private def runBatch(service: AIDetectionService, command: CliArgs.Command) =
     val rootPathEffect = command.source match
@@ -89,7 +88,8 @@ object Boot extends ZIOAppDefault:
             .analyze(RepositorySource.Local(subdir))
             .map(result => Some((subdir.getFileName.toString, result)))
             .catchAll { error =>
-              Console.printLineError(s"Skipping ${subdir.getFileName}: ${error.message}")
+              Console
+                .printLineError(s"Skipping ${subdir.getFileName}: ${error.message}")
                 .mapError(e => DetectionError.InvalidInput(e.getMessage))
                 .as(None)
             }
@@ -103,11 +103,13 @@ object Boot extends ZIOAppDefault:
           val htmlEffect = command.htmlOut match
             case None => ZIO.unit
             case Some(pathStr) =>
-              ZIO.attempt {
-                val outPath = resolveHtmlPath(pathStr)
-                Files.writeString(outPath, HtmlReportRenderer.renderBatch(results, rootPath))
-                outPath
-              }.flatMap(openReport)
+              ZIO
+                .attempt {
+                  val outPath = resolveHtmlPath(pathStr)
+                  Files.writeString(outPath, HtmlReportRenderer.renderBatch(results, rootPath))
+                  outPath
+                }
+                .flatMap(openReport)
 
           (printEffect *> htmlEffect)
             .mapError(e => DetectionError.InvalidInput(s"Failed to write output: ${e.getMessage}"))
@@ -115,12 +117,13 @@ object Boot extends ZIOAppDefault:
         .as(ExitCode.success)
     }
 
-
   // Работы студентов: видимые подпапки, в которых есть Scala-код (.git, .idea, target и т.п. пропускаются)
   private[blindjudge] def submissionDirs(root: Path): Vector[Path] =
     val stream = Files.list(root)
     try
-      stream.iterator().asScala
+      stream
+        .iterator()
+        .asScala
         .filter(p => Files.isDirectory(p) && !p.getFileName.toString.startsWith(".") && hasScalaFiles(p))
         .toVector
         .sortBy(_.getFileName.toString)
@@ -133,20 +136,23 @@ object Boot extends ZIOAppDefault:
       finally stream.close()
     catch case _: Exception => false
 
-  private def writeHtmlReport(htmlOut: Option[String])(render: (String, Option[Path]) => String)(source: RepositorySource): ZIO[Any, DetectionError, Unit] =
+  private def writeHtmlReport(htmlOut: Option[String])(render: (String, Option[Path]) => String)(
+      source: RepositorySource
+  ): ZIO[Any, DetectionError, Unit] =
     htmlOut match
       case None => ZIO.unit
       case Some(pathStr) =>
-        ZIO.attempt {
-          val outPath = resolveHtmlPath(pathStr)
-          val (name, localPath) = source match
-            case RepositorySource.Local(p)    => (p.getFileName.toString, Some(p))
-            case RepositorySource.GitHub(url) => (url.toString.split("/").lastOption.getOrElse("repo"), None)
-          Files.writeString(outPath, render(name, localPath))
-          outPath
-        }
-        .flatMap(openReport)
-        .mapError(e => DetectionError.InvalidInput(s"Failed to write HTML report: ${e.getMessage}"))
+        ZIO
+          .attempt {
+            val outPath = resolveHtmlPath(pathStr)
+            val (name, localPath) = source match
+              case RepositorySource.Local(p)    => (p.getFileName.toString, Some(p))
+              case RepositorySource.GitHub(url) => (url.toString.split("/").lastOption.getOrElse("repo"), None)
+            Files.writeString(outPath, render(name, localPath))
+            outPath
+          }
+          .flatMap(openReport)
+          .mapError(e => DetectionError.InvalidInput(s"Failed to write HTML report: ${e.getMessage}"))
 
   private def resolveHtmlPath(pathStr: String): Path =
     if pathStr.isEmpty then

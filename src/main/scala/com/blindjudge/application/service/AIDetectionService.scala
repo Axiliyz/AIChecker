@@ -15,10 +15,10 @@ import zio.ZIO
 import zio.ZLayer
 
 final class AIDetectionService(
-  repositoryMaterializer: RepositoryMaterializerPort,
-  snapshotLoader: SnapshotLoaderPort,
-  ruleEngine: RuleEnginePort,
-  config: AppConfig
+    repositoryMaterializer: RepositoryMaterializerPort,
+    snapshotLoader: SnapshotLoaderPort,
+    ruleEngine: RuleEnginePort,
+    config: AppConfig
 ) extends AIDetectionPort:
 
   private val levelWeightsLayer = ZLayer.succeed(config.metrics.levelWeights)
@@ -26,23 +26,28 @@ final class AIDetectionService(
   override def analyze(source: RepositorySource): IO[DetectionError, AIDetectionResult] =
     for
       repositoryRoot <- repositoryMaterializer.materialize(source)
-      snapshot       <- snapshotLoader.load(repositoryRoot)
-      ruleOutput     <- ruleEngine.evaluate(snapshot)
-      perFileResults <- ZIO.foreachPar(ruleOutput.perFileEvaluations) { perFileEvals =>
-                          ScoreAggregator.scoreForFile(ruleOutput.ruleDefinitions, perFileEvals.evaluations)
-                            .provide(levelWeightsLayer)
-                            .map { score =>
-                              val markers = perFileEvals.evaluations
-                                .sortBy(e => -(e.definition.weight * e.probability))
-                                .map(_.toMarker)
-                                .toList
-                              FileAIScore(perFileEvals.relativePath, score, markers)
-                            }
-                        }.withParallelism(config.analysis.parallelism)
-      result         <- ScoreAggregator.aggregate(
-                          ruleOutput.ruleDefinitions,
-                          ruleOutput.globalEvaluations,
-                          config.thresholds,
-                          perFileResults.toList
-                        ).provide(levelWeightsLayer)
+      snapshot <- snapshotLoader.load(repositoryRoot)
+      ruleOutput <- ruleEngine.evaluate(snapshot)
+      perFileResults <- ZIO
+        .foreachPar(ruleOutput.perFileEvaluations) { perFileEvals =>
+          ScoreAggregator
+            .scoreForFile(ruleOutput.ruleDefinitions, perFileEvals.evaluations)
+            .provide(levelWeightsLayer)
+            .map { score =>
+              val markers = perFileEvals.evaluations
+                .sortBy(e => -(e.definition.weight * e.probability))
+                .map(_.toMarker)
+                .toList
+              FileAIScore(perFileEvals.relativePath, score, markers)
+            }
+        }
+        .withParallelism(config.analysis.parallelism)
+      result <- ScoreAggregator
+        .aggregate(
+          ruleOutput.ruleDefinitions,
+          ruleOutput.globalEvaluations,
+          config.thresholds,
+          perFileResults.toList
+        )
+        .provide(levelWeightsLayer)
     yield result

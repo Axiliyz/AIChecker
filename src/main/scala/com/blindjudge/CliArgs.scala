@@ -25,9 +25,9 @@ object CliArgs:
 
   // State Monad: thread parsing state through argument processing without explicit parameter passing
   private case class ParseState(
-    json:   Boolean,
-    html:   Option[String],
-    source: Option[RepositorySource]
+      json: Boolean,
+      html: Option[String],
+      source: Option[RepositorySource]
   )
   private object ParseState:
     val empty: ParseState = ParseState(json = false, html = None, source = None)
@@ -36,7 +36,7 @@ object CliArgs:
   //   — Left short-circuits on unrecognised args or invalid URLs
   //   — State carries accumulated flags/source
   private type EitherStr[A] = Either[String, A]
-  private type Parser[A]    = StateT[EitherStr, ParseState, A]
+  private type Parser[A] = StateT[EitherStr, ParseState, A]
 
   private def setSource(source: RepositorySource): Parser[Unit] =
     StateT.modify[EitherStr, ParseState](_.copy(source = Some(source)))

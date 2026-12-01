@@ -3,8 +3,6 @@ package com.blindjudge.infrastructure.ai_detection.git
 import java.nio.file.Path
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
-import zio.test.suite
-import zio.test.test
 
 object RepositorySnapshotLoaderSpec extends ZIOSpecDefault:
   private val root = Path.of("/repo")

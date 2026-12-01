@@ -11,12 +11,10 @@ import zio.test.Gen
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
 import zio.test.check
-import zio.test.suite
-import zio.test.test
 
 object ScoreAggregatorSpec extends ZIOSpecDefault:
   private val defaultThresholds = ThresholdConfig(0.7, 0.4)
-  private val defaultLayer      = ZLayer.succeed(LevelWeightsConfig.default)
+  private val defaultLayer = ZLayer.succeed(LevelWeightsConfig.default)
 
   override def spec =
     suite("ScoreAggregator")(
@@ -91,7 +89,7 @@ object ScoreAggregatorSpec extends ZIOSpecDefault:
           val manyRules = (1 to 6).toVector.map(i => dummyDef(s"R$i", DetectionLevel.Lexical, 1.0))
           val manyEvals = manyRules.map(rule => RuleEvaluation(rule, 0.8, Vector("e")))
           for
-            resultFew  <- ScoreAggregator.aggregate(rules, fewEvals, defaultThresholds).provide(defaultLayer)
+            resultFew <- ScoreAggregator.aggregate(rules, fewEvals, defaultThresholds).provide(defaultLayer)
             resultMany <- ScoreAggregator.aggregate(manyRules, manyEvals, defaultThresholds).provide(defaultLayer)
           yield assertTrue(resultMany.confidence >= resultFew.confidence)
         }

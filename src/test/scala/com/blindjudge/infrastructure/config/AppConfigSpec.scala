@@ -4,26 +4,23 @@ import com.blindjudge.domain.config.LevelWeightsConfig
 import com.blindjudge.domain.model.DetectionLevel
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
-import zio.test.suite
-import zio.test.test
 
 object AppConfigSpec extends ZIOSpecDefault:
   override def spec =
     suite("AppConfig")(
       test("loads configuration from application.conf") {
-        for config <- AppConfigLoader.load yield
-          assertTrue(
-            config.analysis.maxFiles > 0,
-            config.analysis.maxFileSizeBytes > 0L,
-            config.analysis.parallelism > 0,
-            config.thresholds.likelyAi > config.thresholds.ambiguous,
-            config.thresholds.likelyAi > 0.0 && config.thresholds.likelyAi <= 1.0,
-            config.thresholds.ambiguous > 0.0 && config.thresholds.ambiguous <= 1.0
-          )
+        for config <- AppConfigLoader.load
+        yield assertTrue(
+          config.analysis.maxFiles > 0,
+          config.analysis.maxFileSizeBytes > 0L,
+          config.analysis.parallelism > 0,
+          config.thresholds.likelyAi > config.thresholds.ambiguous,
+          config.thresholds.likelyAi > 0.0 && config.thresholds.likelyAi <= 1.0,
+          config.thresholds.ambiguous > 0.0 && config.thresholds.ambiguous <= 1.0
+        )
       },
       test("repository-cache-dir is set") {
-        for config <- AppConfigLoader.load yield
-          assertTrue(config.repositoryCacheDir.toString.nonEmpty)
+        for config <- AppConfigLoader.load yield assertTrue(config.repositoryCacheDir.toString.nonEmpty)
       },
       test("metrics level-weights are loaded") {
         for config <- AppConfigLoader.load yield
@@ -36,8 +33,7 @@ object AppConfigSpec extends ZIOSpecDefault:
           )
       },
       test("metrics rules overrides are loaded") {
-        for config <- AppConfigLoader.load yield
-          assertTrue(config.metrics.rules.nonEmpty)
+        for config <- AppConfigLoader.load yield assertTrue(config.metrics.rules.nonEmpty)
       },
       test("LevelWeightsConfig.default has expected hardcoded values") {
         val lw = LevelWeightsConfig.default

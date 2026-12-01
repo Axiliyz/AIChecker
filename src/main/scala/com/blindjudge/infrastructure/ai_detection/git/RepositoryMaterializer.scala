@@ -54,7 +54,9 @@ final class RepositoryMaterializer(config: AppConfig) extends RepositoryMaterial
           targetDir
         finally git.close()
       }
-      .mapError(error => DetectionError.RepositoryAccess(s"Unable to refresh cached repository $targetDir: ${error.getMessage}"))
+      .mapError(error =>
+        DetectionError.RepositoryAccess(s"Unable to refresh cached repository $targetDir: ${error.getMessage}")
+      )
 
   private def sha256(value: String): String =
     val digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8))

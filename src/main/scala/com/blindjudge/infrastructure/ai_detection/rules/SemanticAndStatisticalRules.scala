@@ -19,14 +19,18 @@ object ForkWithoutSupervisionRule extends MarkerRule:
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val fileSummaries = context.parsedFiles.flatMap { file =>
       file.tree.toVector.flatMap { tree =>
-        val forkCount = TreeTraversal.collect(tree) {
-          case selection: Term.Select if selection.name.value == "fork" => selection
-        }.size
-        val joinLikeCount = TreeTraversal.collect(tree) {
-          case selection: Term.Select
-              if Set("join", "await", "interrupt", "inheritAll").contains(selection.name.value) =>
-            selection
-        }.size
+        val forkCount = TreeTraversal
+          .collect(tree) {
+            case selection: Term.Select if selection.name.value == "fork" => selection
+          }
+          .size
+        val joinLikeCount = TreeTraversal
+          .collect(tree) {
+            case selection: Term.Select
+                if Set("join", "await", "interrupt", "inheritAll").contains(selection.name.value) =>
+              selection
+          }
+          .size
         Option.when(forkCount > joinLikeCount) {
           s"${file.file.relativePath}: forks=$forkCount supervision=$joinLikeCount"
         }
@@ -69,22 +73,24 @@ object GitTemporalCoherenceRule extends MarkerRule:
     MarkerDefinition("M-4.4", "Suspiciously compressed git history", DetectionLevel.Statistical, 1.0)
 
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
-    val probability = context.snapshot.gitMetadata.flatMap { metadata =>
-      // Single commit is the norm for lab submissions — carries no AI signal.
-      // The rule only fires when there IS a multi-commit history that looks
-      // machine-generated (many commits crammed into minutes/hours).
-      if metadata.commitCount <= 1 then Some(0.0)
-      else
-        for
-          first <- metadata.firstCommitAt
-          last  <- metadata.lastCommitAt
-        yield
-          val spanHours = Duration.between(first, last).toHours.abs
-          if metadata.commitCount >= 4 && spanHours <= 1 then 0.90
-          else if metadata.commitCount >= 2 && metadata.commitCount <= 6 && spanHours <= 24 then 0.55
-          else if metadata.commitCount <= 10 && spanHours <= 72 then 0.30
-          else 0.0
-    }.getOrElse(0.0)
+    val probability = context.snapshot.gitMetadata
+      .flatMap { metadata =>
+        // Single commit is the norm for lab submissions — carries no AI signal.
+        // The rule only fires when there IS a multi-commit history that looks
+        // machine-generated (many commits crammed into minutes/hours).
+        if metadata.commitCount <= 1 then Some(0.0)
+        else
+          for
+            first <- metadata.firstCommitAt
+            last <- metadata.lastCommitAt
+          yield
+            val spanHours = Duration.between(first, last).toHours.abs
+            if metadata.commitCount >= 4 && spanHours <= 1 then 0.90
+            else if metadata.commitCount >= 2 && metadata.commitCount <= 6 && spanHours <= 24 then 0.55
+            else if metadata.commitCount <= 10 && spanHours <= 72 then 0.30
+            else 0.0
+      }
+      .getOrElse(0.0)
 
     val evidence = context.snapshot.gitMetadata.toVector.map { metadata =>
       s"commits=${metadata.commitCount}, authors=${metadata.distinctAuthors}, first=${metadata.firstCommitAt}, last=${metadata.lastCommitAt}"
@@ -109,7 +115,8 @@ object IdentifierEntropyRule extends MarkerRule:
       else shannonEntropy(subtokens)
     val probability =
       if subtokens.size < 40 then 0.0
-      else if entropy > 4.60 then MarkerRule.clamp((entropy - 4.60) / 1.6) else 0.0
+      else if entropy > 4.60 then MarkerRule.clamp((entropy - 4.60) / 1.6)
+      else 0.0
     val evidence =
       if subtokens.isEmpty then Vector.empty
       else Vector(s"identifierEntropy=${"%.2f".format(entropy)}", s"tokenCount=${subtokens.size}")
@@ -202,7 +209,12 @@ object FunctionalLibraryImportRule extends MarkerRule:
 object TraitImplementationRatioRule extends MarkerRule:
   override def perFileApplicable: Boolean = false
   override val definition: MarkerDefinition =
-    MarkerDefinition("M-2.1", "Trait-to-implementation 1:2 ratio (Live + Test pattern)", DetectionLevel.Structural, 0.70)
+    MarkerDefinition(
+      "M-2.1",
+      "Trait-to-implementation 1:2 ratio (Live + Test pattern)",
+      DetectionLevel.Structural,
+      0.70
+    )
 
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val traitNames = (for
@@ -233,32 +245,45 @@ object TraitImplementationRatioRule extends MarkerRule:
 // all these elements together in a single companion object.
 object CompanionObjectCompletenessRule extends MarkerRule:
   override val definition: MarkerDefinition =
-    MarkerDefinition("M-2.2", "Companion object completeness (ZLayer + given + factory)", DetectionLevel.Structural, 0.75)
+    MarkerDefinition(
+      "M-2.2",
+      "Companion object completeness (ZLayer + given + factory)",
+      DetectionLevel.Structural,
+      0.75
+    )
 
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val completeCompanions = for
       file <- context.parsedFiles
       tree <- file.tree.toVector
-      obj  <- {
-        val typeNames = TreeTraversal.collect(tree) {
-          case t: Defn.Trait => t.name.value
-          case c: Defn.Class => c.name.value
-        }.toSet
-        TreeTraversal.collect(tree) {
-          case o: Defn.Object if typeNames.contains(o.name.value) => o
-        }.filter { obj =>
-          val content    = obj.templ.syntax
-          val hasZLayer  = content.contains("ZLayer")
-          val hasGiven   = content.contains("given ") || content.contains("implicit val") || content.contains("implicit def")
-          val hasFactory = TreeTraversal.collect(obj.templ) {
-            case d: Defn.Def if Set("apply", "make", "create").contains(d.name.value) => d
-          }.nonEmpty || content.contains("ZLayer.fromFunction") || content.contains("ZLayer.make")
-          hasZLayer && (hasGiven || hasFactory)
-        }
+      obj <- {
+        val typeNames = TreeTraversal
+          .collect(tree) {
+            case t: Defn.Trait => t.name.value
+            case c: Defn.Class => c.name.value
+          }
+          .toSet
+        TreeTraversal
+          .collect(tree) {
+            case o: Defn.Object if typeNames.contains(o.name.value) => o
+          }
+          .filter { obj =>
+            val content = obj.templ.syntax
+            val hasZLayer = content.contains("ZLayer")
+            val hasGiven =
+              content.contains("given ") || content.contains("implicit val") || content.contains("implicit def")
+            val hasFactory = TreeTraversal
+              .collect(obj.templ) {
+                case d: Defn.Def if Set("apply", "make", "create").contains(d.name.value) => d
+              }
+              .nonEmpty || content.contains("ZLayer.fromFunction") || content.contains("ZLayer.make")
+            hasZLayer && (hasGiven || hasFactory)
+          }
       }
     yield s"${file.file.relativePath}: object ${obj.name.value}"
 
-    val probability = if completeCompanions.size >= 2 then math.min(1.0, 0.50 + completeCompanions.size.toDouble * 0.15) else 0.0
+    val probability =
+      if completeCompanions.size >= 2 then math.min(1.0, 0.50 + completeCompanions.size.toDouble * 0.15) else 0.0
     for
       _ <- MarkerRule.guard(probability > 0.0)
       _ <- completeCompanions.take(5).traverse_(MarkerRule.tell)
@@ -283,24 +308,26 @@ object UnusedSealedSubtypesRule extends MarkerRule:
     yield name).toSet
 
     val subtypes = (for
-      file    <- context.parsedFiles
-      tree    <- file.tree.toVector
+      file <- context.parsedFiles
+      tree <- file.tree.toVector
       subtype <- TreeTraversal.collect(tree) {
         case c: Defn.Class
             if c.mods.exists { case _: Mod.Case => true; case _ => false } &&
-              c.templ.inits.exists(i => sealedNames.contains(i.tpe.syntax.split("[\\[\\(]").head.trim.split('.').last)) =>
+              c.templ.inits
+                .exists(i => sealedNames.contains(i.tpe.syntax.split("[\\[\\(]").head.trim.split('.').last)) =>
           c.name.value
         case o: Defn.Object
-            if o.templ.inits.exists(i => sealedNames.contains(i.tpe.syntax.split("[\\[\\(]").head.trim.split('.').last)) =>
+            if o.templ.inits
+              .exists(i => sealedNames.contains(i.tpe.syntax.split("[\\[\\(]").head.trim.split('.').last)) =>
           o.name.value
       }
     yield subtype).distinct
 
-    val allLines       = context.snapshot.scalaFiles.flatMap(_.lines)
+    val allLines = context.snapshot.scalaFiles.flatMap(_.lines)
     val unusedSubtypes = subtypes.filter(name => allLines.count(_.contains(name)) <= 1)
-    val total          = subtypes.size
-    val unusedCount    = unusedSubtypes.size
-    val ratio          = if total == 0 then 0.0 else unusedCount.toDouble / total.toDouble
+    val total = subtypes.size
+    val unusedCount = unusedSubtypes.size
+    val ratio = if total == 0 then 0.0 else unusedCount.toDouble / total.toDouble
 
     val probability = if total >= 3 && ratio >= 0.30 then MarkerRule.clamp(ratio) else 0.0
     val evidence = unusedSubtypes.take(5).map(name => s"unused sealed subtype: $name") :+
@@ -317,7 +344,12 @@ object UnusedSealedSubtypesRule extends MarkerRule:
 object DeadAbstractionRule extends MarkerRule:
   override def perFileApplicable: Boolean = false
   override val definition: MarkerDefinition =
-    MarkerDefinition("M-2.3", "Dead trait abstraction (wired via ZLayer, never used as type)", DetectionLevel.Structural, 0.75)
+    MarkerDefinition(
+      "M-2.3",
+      "Dead trait abstraction (wired via ZLayer, never used as type)",
+      DetectionLevel.Structural,
+      0.75
+    )
 
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val traitNames = (for
@@ -350,7 +382,8 @@ object DeadAbstractionRule extends MarkerRule:
     }
 
     val probability = if deadTraits.size >= 2 then math.min(1.0, 0.50 + deadTraits.size * 0.15) else 0.0
-    val evidence = deadTraits.take(6).toVector.map(n => s"trait $n: has impl but never referenced as a type outside ZLayer")
+    val evidence =
+      deadTraits.take(6).toVector.map(n => s"trait $n: has impl but never referenced as a type outside ZLayer")
     for
       _ <- MarkerRule.guard(probability > 0.0 && evidence.nonEmpty)
       _ <- evidence.traverse_(MarkerRule.tell)
@@ -373,25 +406,23 @@ object SymmetricCodecRule extends MarkerRule:
 
     val decoderTypes = allLines.flatMap { case DecoderPat(t) => Some(t); case _ => None }.toSet
     val encoderTypes = allLines.flatMap { case EncoderPat(t) => Some(t); case _ => None }.toSet
-    val bothTypes    = decoderTypes.intersect(encoderTypes)
+    val bothTypes = decoderTypes.intersect(encoderTypes)
 
-    val hasAnyToJson   = allLines.exists(l => l.contains(".toJson") || l.contains("toJsonAST"))
+    val hasAnyToJson = allLines.exists(l => l.contains(".toJson") || l.contains("toJsonAST"))
     val hasAnyFromJson = allLines.exists(l => l.contains(".fromJson") || l.contains("fromJsonAST"))
 
     val unusedEncoderTypes =
-      if hasAnyToJson then
-        bothTypes.filter(t => !allLines.exists(l => l.contains(t) && l.contains(".toJson")))
+      if hasAnyToJson then bothTypes.filter(t => !allLines.exists(l => l.contains(t) && l.contains(".toJson")))
       else bothTypes
 
     val unusedDecoderTypes =
-      if hasAnyFromJson then
-        bothTypes.filter(t => !allLines.exists(l => l.contains(t) && l.contains(".fromJson")))
+      if hasAnyFromJson then bothTypes.filter(t => !allLines.exists(l => l.contains(t) && l.contains(".fromJson")))
       else bothTypes
 
     val unusedBoth = unusedEncoderTypes ++ unusedDecoderTypes
     val evidence =
       unusedEncoderTypes.take(3).map(t => s"$t: JsonEncoder defined but .toJson never called for it").toVector ++
-      unusedDecoderTypes.take(3).map(t => s"$t: JsonDecoder defined but .fromJson never called for it").toVector
+        unusedDecoderTypes.take(3).map(t => s"$t: JsonDecoder defined but .fromJson never called for it").toVector
     val probability = math.min(1.0, 0.40 + unusedBoth.size * 0.10)
     for
       _ <- MarkerRule.guard(bothTypes.size >= 2 && unusedBoth.nonEmpty && evidence.nonEmpty)
@@ -435,18 +466,20 @@ object RuleCatalog:
   )
 
   def configured(config: com.blindjudge.domain.config.MetricsConfig): Vector[MarkerRule] =
-    all.filter { rule =>
-      config.rules.get(rule.definition.id).forall(_.enabled)
-    }.map { rule =>
-      config.rules.get(rule.definition.id).flatMap(_.weight) match
-        case Some(w) => WeightOverrideRule(rule, w)
-        case None    => rule
-    }
+    all
+      .filter { rule =>
+        config.rules.get(rule.definition.id).forall(_.enabled)
+      }
+      .map { rule =>
+        config.rules.get(rule.definition.id).flatMap(_.weight) match
+          case Some(w) => WeightOverrideRule(rule, w)
+          case None    => rule
+      }
 
-/** Overrides a rule's weight from config while delegating pure evaluation to the wrapped rule.
- *  Because `evaluate` is final in MarkerRule and uses `this.definition`, the overridden weight
- *  is automatically applied when constructing RuleEvaluation.
- */
+/** Overrides a rule's weight from config while delegating pure evaluation to the wrapped rule. Because `evaluate` is
+  * final in MarkerRule and uses `this.definition`, the overridden weight is automatically applied when constructing
+  * RuleEvaluation.
+  */
 private final class WeightOverrideRule(delegate: MarkerRule, overrideWeight: Double) extends MarkerRule:
   override val definition: MarkerDefinition =
     delegate.definition.copy(weight = overrideWeight)

@@ -4,8 +4,6 @@ import zio.test.Assertion.*
 import zio.test.ZIOSpecDefault
 import zio.test.assert
 import zio.test.assertTrue
-import zio.test.test
-import zio.test.suite
 
 object GitHubRepositoryUrlSpec extends ZIOSpecDefault:
   override def spec =

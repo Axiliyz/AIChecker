@@ -6,29 +6,39 @@ import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.infrastructure.ai_detection.analysis.AnalysisContext
 import com.blindjudge.infrastructure.ai_detection.analysis.TreeTraversal
 import scala.meta.Defn
-import scala.meta.Init
-import scala.meta.Lit
 import scala.meta.Mod
 import scala.meta.Pat
 import scala.meta.Term
-import scala.meta.Type
 import scala.meta.prettyprinters.XtensionSyntax
 
 object ExplicitLambdaRule extends MarkerRule:
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.1", "Explicit lambdas instead of wildcard syntax", DetectionLevel.Syntactic, 0.75)
 
+  // x => x.foo
+  private def selectsOnSoleParam(function: Term.Function): Boolean =
+    (function.paramClause.values, function.body) match
+      case (List(param), body: Term.Select) => body.qual.syntax == param.name.value
+      case _                                => false
+
+  // x => f(x)
+  private def passesSoleParam(function: Term.Function): Boolean =
+    (function.paramClause.values, function.body) match
+      case (List(param), body: Term.Apply) =>
+        body.argClause.values match
+          case List(Term.Name(argument)) => argument == param.name.value
+          case _                         => false
+      case _ => false
+
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val matches = for
       file <- context.parsedFiles
       tree <- file.tree.toVector
       hit <- TreeTraversal.collect(tree) {
-        case function @ Term.Function(List(param), body: Term.Select)
-            if body.qual.syntax == param.name.value =>
+        case function: Term.Function if selectsOnSoleParam(function) =>
           s"${file.file.relativePath}:${function.pos.startLine + 1} ${function.syntax.take(120)}"
-        case function @ Term.Function(List(param), body @ Term.Apply(_, List(Term.Name(argument))))
-            if argument == param.name.value =>
-          s"${file.file.relativePath}:${function.pos.startLine + 1} ${body.syntax.take(120)}"
+        case function: Term.Function if passesSoleParam(function) =>
+          s"${file.file.relativePath}:${function.pos.startLine + 1} ${function.body.syntax.take(120)}"
       }
     yield hit
 
@@ -53,24 +63,18 @@ object Scala2SyntaxRule extends MarkerRule:
       hit <- TreeTraversal.collect(tree) {
         case mod: Mod.Implicit =>
           s"${file.file.relativePath}:${mod.pos.startLine + 1} implicit"
-        case value @ Defn.Object(_, name, templ)
-            if templ.inits.exists {
-              case Init(Type.Name("App"), _, _) => true
-              case _                            => false
-            } =>
+        case value @ Defn.Object(_, name, templ) if templ.inits.exists(_.tpe.syntax == "App") =>
           s"${file.file.relativePath}:${value.pos.startLine + 1} object ${name.value} extends App"
-        case value @ Defn.Class(mods, name, _, _, _)
-            if mods.exists {
+        case value: Defn.Class if value.mods.exists {
               case _: Mod.Sealed => true
               case _             => false
-            } && mods.exists {
+            } && value.mods.exists {
               case _: Mod.Abstract => true
               case _               => false
             } =>
-          s"${file.file.relativePath}:${value.pos.startLine + 1} sealed abstract class ${name.value}"
-        case value @ Defn.Class(_, name, _, _, templ)
-            if templ.inits.map(_.syntax).exists(_.contains("Product with Serializable")) =>
-          s"${file.file.relativePath}:${value.pos.startLine + 1} class ${name.value} extends Product with Serializable"
+          s"${file.file.relativePath}:${value.pos.startLine + 1} sealed abstract class ${value.name.value}"
+        case value: Defn.Class if value.templ.inits.map(_.syntax).exists(_.contains("Product with Serializable")) =>
+          s"${file.file.relativePath}:${value.pos.startLine + 1} class ${value.name.value} extends Product with Serializable"
       }
     yield hit
 
@@ -111,8 +115,8 @@ object MethodLengthVarianceRule extends MarkerRule:
 
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val lengths = context.parsedFiles.flatMap(_.tree.toVector).flatMap { tree =>
-      TreeTraversal.collect(tree) {
-        case definition: Defn.Def => math.max(1, definition.pos.endLine - definition.pos.startLine + 1)
+      TreeTraversal.collect(tree) { case definition: Defn.Def =>
+        math.max(1, definition.pos.endLine - definition.pos.startLine + 1)
       }
     }
     val probability =
@@ -123,7 +127,8 @@ object MethodLengthVarianceRule extends MarkerRule:
         val cv = math.sqrt(variance) / mean
         if cv < 0.60 then MarkerRule.clamp((0.60 - cv) / 0.60 + 0.2) else 0.0
 
-    val evidence = Vector(s"methodCount=${lengths.size}", s"lengths=${lengths.sorted.take(10).mkString("[", ", ", "]")}")
+    val evidence =
+      Vector(s"methodCount=${lengths.size}", s"lengths=${lengths.sorted.take(10).mkString("[", ", ", "]")}")
     for
       _ <- MarkerRule.guard(probability > 0.0)
       _ <- evidence.traverse_(MarkerRule.tell)
@@ -143,7 +148,11 @@ object Scala2MainMethodRule extends MarkerRule:
       hit <- TreeTraversal.collect(tree) {
         case d: Defn.Def
             if d.name.value == "main" &&
-              d.paramss.flatten.headOption.exists(_.decltpe.exists(_.syntax.contains("Array"))) =>
+              d.paramClauseGroups
+                .flatMap(_.paramClauses)
+                .flatMap(_.values)
+                .headOption
+                .exists(_.decltpe.exists(_.syntax.contains("Array"))) =>
           s"${file.file.relativePath}:${d.pos.startLine + 1} def main(args: Array[String])"
       }
     yield hit
@@ -161,19 +170,20 @@ object IfParenthesisStyleRule extends MarkerRule:
   override val definition: MarkerDefinition =
     MarkerDefinition("M-1.8", "Scala 2 if-parenthesis style", DetectionLevel.Syntactic, 0.60)
 
-  private val IfWithParen    = raw".*\bif\s*\(.*".r
+  private val IfWithParen = raw".*\bif\s*\(.*".r
   private val IfWithoutParen = raw".*\bif\s+[^(\s].*".r
   // `case ... if guard =>` is a pattern guard, not a standalone if — exclude it
-  private val CaseGuard      = raw".*\bcase\b.*\bif\b.*".r
+  private val CaseGuard = raw".*\bcase\b.*\bif\b.*".r
 
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
-    val allLines     = context.snapshot.scalaFiles.flatMap(_.lines)
+    val allLines = context.snapshot.scalaFiles
+      .flatMap(_.lines)
       .filterNot(CaseGuard.matches)
-    val withParen    = allLines.count(IfWithParen.matches)
+    val withParen = allLines.count(IfWithParen.matches)
     val withoutParen = allLines.count(IfWithoutParen.matches)
-    val total        = withParen + withoutParen
-    val ratio        = if total == 0 then 0.0 else withParen.toDouble / total.toDouble
-    val probability  = if total >= 7 && ratio >= 0.70 then MarkerRule.clamp(ratio - 0.20) else 0.0
+    val total = withParen + withoutParen
+    val ratio = if total == 0 then 0.0 else withParen.toDouble / total.toDouble
+    val probability = if total >= 7 && ratio >= 0.70 then MarkerRule.clamp(ratio - 0.20) else 0.0
     for
       _ <- MarkerRule.guard(probability > 0.0)
       _ <- MarkerRule.tell(s"ifWithParen=$withParen ifWithoutParen=$withoutParen ratio=${"%.2f".format(ratio)}")
@@ -190,9 +200,8 @@ object ReturnStatementRule extends MarkerRule:
     val matches = for
       file <- context.parsedFiles
       tree <- file.tree.toVector
-      hit <- TreeTraversal.collect(tree) {
-        case r: Term.Return =>
-          s"${file.file.relativePath}:${r.pos.startLine + 1} return ${r.expr.syntax.take(40)}"
+      hit <- TreeTraversal.collect(tree) { case r: Term.Return =>
+        s"${file.file.relativePath}:${r.pos.startLine + 1} return ${r.expr.syntax.take(40)}"
       }
     yield hit
 
@@ -235,10 +244,9 @@ object MutableVarRule extends MarkerRule:
     val matches = for
       file <- context.parsedFiles
       tree <- file.tree.toVector
-      hit <- TreeTraversal.collect(tree) {
-        case v: Defn.Var =>
-          val name = v.pats.collect { case Pat.Var(n) => n.value }.mkString(", ")
-          s"${file.file.relativePath}:${v.pos.startLine + 1} var $name"
+      hit <- TreeTraversal.collect(tree) { case v: Defn.Var =>
+        val name = v.pats.collect { case Pat.Var(n) => n.value }.mkString(", ")
+        s"${file.file.relativePath}:${v.pos.startLine + 1} var $name"
       }
     yield hit
 
@@ -294,10 +302,10 @@ object ForComprehensionCommentRule extends MarkerRule:
       val commentedGens = forEnumLists.flatten.count(e => fileCommentLines.contains(e.pos.startLine))
       (forEnumLists.size, totalGens, commentedGens)
 
-    val forCount       = data.map(_._1).sum
-    val totalGens      = data.map(_._2).sum
+    val forCount = data.map(_._1).sum
+    val totalGens = data.map(_._2).sum
     val totalCommented = data.map(_._3).sum
-    val ratio          = if totalGens == 0 then 0.0 else totalCommented.toDouble / totalGens.toDouble
+    val ratio = if totalGens == 0 then 0.0 else totalCommented.toDouble / totalGens.toDouble
 
     val probability = if forCount >= 2 && ratio >= 0.50 then MarkerRule.clamp(ratio - 0.10) else 0.0
     val evidence = Vector(
@@ -322,7 +330,7 @@ object ExhaustiveMatchEverywhereRule extends MarkerRule:
     val allMatches = for
       file <- context.parsedFiles
       tree <- file.tree.toVector
-      m    <- TreeTraversal.collect(tree) { case m: Term.Match => m }
+      m <- TreeTraversal.collect(tree) { case m: Term.Match => m }
     yield m
 
     val withWildcard = allMatches.count { m =>

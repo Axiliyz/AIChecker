@@ -13,15 +13,17 @@ import zio.IO
 import zio.ZIO
 
 final class RepositorySnapshotLoader(
-  config: AnalysisConfig,
-  gitMetadataReader: GitMetadataReader
+    config: AnalysisConfig,
+    gitMetadataReader: GitMetadataReader
 ) extends SnapshotLoaderPort:
   def load(root: Path): IO[DetectionError, RepositorySnapshot] =
     for
-      scalaFiles <- ZIO.attemptBlocking(collectScalaFiles(root))
+      scalaFiles <- ZIO
+        .attemptBlocking(collectScalaFiles(root))
         .mapError(error => DetectionError.RepositoryInspection(s"Unable to read repository files: ${error.getMessage}"))
       gitMetadata <- gitMetadataReader.read(root)
-      hasApplicationConf <- ZIO.attemptBlocking(detectApplicationConf(root))
+      hasApplicationConf <- ZIO
+        .attemptBlocking(detectApplicationConf(root))
         .mapError(error => DetectionError.RepositoryInspection(s"Unable to inspect config files: ${error.getMessage}"))
     yield RepositorySnapshot(
       root = root,
@@ -35,8 +37,13 @@ final class RepositorySnapshotLoader(
   private def collectScalaFiles(root: Path): Vector[SourceFile] =
     val stream = Files.walk(root, MaxWalkDepth)
     try
-      stream.iterator().asScala
-        .filter(path => Files.isRegularFile(path) && (path.getFileName.toString.endsWith(".scala") || path.getFileName.toString.endsWith(".sc")))
+      stream
+        .iterator()
+        .asScala
+        .filter(path =>
+          Files.isRegularFile(path) && (path.getFileName.toString.endsWith(".scala") || path.getFileName.toString
+            .endsWith(".sc"))
+        )
         .filterNot(RepositorySnapshotLoader.isExcluded(root, _))
         .filter(path => Files.size(path) <= config.maxFileSizeBytes)
         .take(config.maxFiles)
@@ -54,7 +61,8 @@ final class RepositorySnapshotLoader(
     val stream = Files.walk(root)
     try
       stream.iterator().asScala.exists { path =>
-        !RepositorySnapshotLoader.isExcluded(root, path) && Files.isRegularFile(path) && path.getFileName.toString == "application.conf"
+        !RepositorySnapshotLoader.isExcluded(root, path) && Files
+          .isRegularFile(path) && path.getFileName.toString == "application.conf"
       }
     finally stream.close()
 

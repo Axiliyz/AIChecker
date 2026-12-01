@@ -2,8 +2,6 @@ package com.blindjudge.domain.model
 
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
-import zio.test.suite
-import zio.test.test
 
 object DetectionLevelSpec extends ZIOSpecDefault:
   override def spec =

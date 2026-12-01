@@ -2,8 +2,6 @@ package com.blindjudge.domain.error
 
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
-import zio.test.suite
-import zio.test.test
 
 object DetectionErrorSpec extends ZIOSpecDefault:
   override def spec =

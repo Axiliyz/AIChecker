@@ -1,7 +1,6 @@
 package com.blindjudge.infrastructure.ai_detection.rules
 
 import cats.data.WriterT
-import cats.syntax.foldable.*
 import com.blindjudge.domain.model.MarkerDefinition
 import com.blindjudge.domain.model.MathUtils
 import com.blindjudge.domain.model.RuleEvaluation
@@ -20,10 +19,9 @@ trait MarkerRule:
   def definition: MarkerDefinition
   def perFileApplicable: Boolean = true
 
-  /** Pure evaluation using Writer Monad.
-   *  Rules use for-comprehensions with `guard` (short-circuit on false)
-   *  and `tell` (accumulate evidence) to compose the result monadically.
-   */
+  /** Pure evaluation using Writer Monad. Rules use for-comprehensions with `guard` (short-circuit on false) and `tell`
+    * (accumulate evidence) to compose the result monadically.
+    */
   def evaluatePure(context: AnalysisContext): EvidenceWriter[Double]
 
   /** Lifts pure evaluation into ZIO. */
@@ -42,9 +40,9 @@ object MarkerRule:
   def tell(msg: String): EvidenceWriter[Unit] =
     WriterT(Some((Vector(msg), ())))
 
-  /** Guard: continues the monadic chain if true, short-circuits to silent if false.
-   *  Uses Option's Monad — None propagates through flatMap, silencing subsequent tells.
-   */
+  /** Guard: continues the monadic chain if true, short-circuits to silent if false. Uses Option's Monad — None
+    * propagates through flatMap, silencing subsequent tells.
+    */
   def guard(condition: Boolean): EvidenceWriter[Unit] =
     WriterT(Option.when(condition)((Vector.empty[String], ())))
 

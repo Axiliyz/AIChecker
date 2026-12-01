@@ -11,52 +11,58 @@ import java.time.format.DateTimeFormatter
 object HtmlReportRenderer:
 
   def renderSingle(result: AIDetectionResult, name: String, localPath: Option[Path] = None): String =
-    val ts      = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
-    val pct     = (result.overallScore * 100).round
-    val color   = scoreColor(result.overallScore)
-    val label   = scoreLabel(result.overallScore)
+    val ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+    val pct = (result.overallScore * 100).round
+    val color = scoreColor(result.overallScore)
+    val label = scoreLabel(result.overallScore)
     val confPct = (result.confidence * 100).round
-    val expl    = escHtml(result.explanation)
+    val expl = escHtml(result.explanation)
 
     val levelsHtml = renderLevelBars(result.levelScores)
 
-    val markersHtml = result.markers.map { m =>
-      val mp = (m.aiProbability * 100).round
-      val mc = scoreColor(m.aiProbability)
-      val ev = escHtml(m.evidence.split("; ").take(2).mkString("; "))
-      s"""<tr class="border-b border-slate-700/50">
+    val markersHtml = result.markers
+      .map { m =>
+        val mp = (m.aiProbability * 100).round
+        val mc = scoreColor(m.aiProbability)
+        val ev = escHtml(m.evidence.split("; ").take(2).mkString("; "))
+        s"""<tr class="border-b border-slate-700/50">
           <td class="py-2 px-3 font-mono text-slate-300 text-xs">${escHtml(m.id)}</td>
           <td class="py-2 px-3 text-slate-300 text-xs">${escHtml(m.name)}</td>
           <td class="py-2 px-3 text-center"><span style="color:$mc" class="font-medium text-xs">${mp}%</span></td>
           <td class="py-2 px-3 text-slate-400 text-xs font-mono">$ev</td>
         </tr>"""
-    }.mkString("\n")
+      }
+      .mkString("\n")
 
-    val filesHtml = result.perFileResults.zipWithIndex.map { (f, idx) =>
-      val fp    = (f.score * 100).round
-      val fc    = scoreColor(f.score)
-      val fms   = f.markers.take(4).map(m => s"""<span class="font-mono text-slate-300 text-xs">${m.id}</span>""").mkString(" ")
-      val lines = readFileLines(localPath, f.fileName)
-      val hot   = hotLines(f.markers)
-      val hasCode = lines.nonEmpty
-      val hotBadge = if hot.nonEmpty then s"""<span class="text-red-400 text-xs">${hot.size} строк</span>""" else ""
-      val codeHtml =
-        if !hasCode then ""
-        else
-          val linesHtml = lines.zipWithIndex.map { (line, i) =>
-            val ln   = i + 1
-            val cls  = if hot.contains(ln) then " hot" else ""
-            val safe = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            s"""<div class="code-line$cls" id="fl${idx}_$ln"><span class="ln">$ln</span><span>$safe</span></div>"""
-          }.mkString("\n")
-          val firstHot = if hot.nonEmpty then s"fl${idx}_${hot.min}" else ""
-          s"""<div class="code-pre" id="code-$idx" style="display:none" data-first-hot="$firstHot">
+    val filesHtml = result.perFileResults.zipWithIndex
+      .map { (f, idx) =>
+        val fp = (f.score * 100).round
+        val fc = scoreColor(f.score)
+        val fms =
+          f.markers.take(4).map(m => s"""<span class="font-mono text-slate-300 text-xs">${m.id}</span>""").mkString(" ")
+        val lines = readFileLines(localPath, f.fileName)
+        val hot = hotLines(f.markers)
+        val hasCode = lines.nonEmpty
+        val hotBadge = if hot.nonEmpty then s"""<span class="text-red-400 text-xs">${hot.size} строк</span>""" else ""
+        val codeHtml =
+          if !hasCode then ""
+          else
+            val linesHtml = lines.zipWithIndex
+              .map { (line, i) =>
+                val ln = i + 1
+                val cls = if hot.contains(ln) then " hot" else ""
+                val safe = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                s"""<div class="code-line$cls" id="fl${idx}_$ln"><span class="ln">$ln</span><span>$safe</span></div>"""
+              }
+              .mkString("\n")
+            val firstHot = if hot.nonEmpty then s"fl${idx}_${hot.min}" else ""
+            s"""<div class="code-pre" id="code-$idx" style="display:none" data-first-hot="$firstHot">
               <div class="code-fname">${escHtml(f.fileName)}</div>
               $linesHtml
              </div>"""
-      val arrow = if hasCode then s"""<span class="arrow text-slate-500 text-xs" id="arrow-$idx">▶</span>""" else ""
-      val clickAttr = if hasCode then s"""onclick="toggleCode($idx)" style="cursor:pointer" """ else ""
-      s"""<div class="file-block border-b border-slate-700/40">
+        val arrow = if hasCode then s"""<span class="arrow text-slate-500 text-xs" id="arrow-$idx">▶</span>""" else ""
+        val clickAttr = if hasCode then s"""onclick="toggleCode($idx)" style="cursor:pointer" """ else ""
+        s"""<div class="file-block border-b border-slate-700/40">
           <div class="flex items-center gap-3 py-2 hover:bg-slate-700/20" $clickAttr>
             <span class="text-slate-300 text-xs font-mono flex-1">${escHtml(f.fileName)}</span>
             $hotBadge $fms
@@ -68,7 +74,8 @@ object HtmlReportRenderer:
           </div>
           $codeHtml
         </div>"""
-    }.mkString("\n")
+      }
+      .mkString("\n")
 
     s"""<!DOCTYPE html>
 <html lang="ru">
@@ -143,8 +150,7 @@ function toggleCode(idx) {
   </div>
 
   <!-- Markers table -->
-  ${if markersHtml.isEmpty then "" else
-    s"""<div class="card overflow-hidden mb-6">
+  ${if markersHtml.isEmpty then "" else s"""<div class="card overflow-hidden mb-6">
     <div class="p-4 border-b border-slate-700">
       <h3 class="text-slate-400 text-sm font-medium">Сработавшие маркеры</h3>
     </div>
@@ -161,38 +167,58 @@ function toggleCode(idx) {
         <tbody>$markersHtml</tbody>
       </table>
     </div>
-  </div>"""
-  }
+  </div>"""}
 
 </div>
 </body>
 </html>"""
 
   def renderBatch(results: Vector[(String, AIDetectionResult)], rootPath: Path): String =
-    val ts    = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+    val ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
     val total = results.size
-    val high  = results.count(_._2.overallScore >= 0.70)
-    val med   = results.count(r => r._2.overallScore >= 0.40 && r._2.overallScore < 0.70)
-    val low   = results.count(_._2.overallScore < 0.40)
+    val high = results.count(_._2.overallScore >= 0.70)
+    val med = results.count(r => r._2.overallScore >= 0.40 && r._2.overallScore < 0.70)
+    val low = results.count(_._2.overallScore < 0.40)
 
-    val dataEntries = results.map { (name, r) =>
-      val levelsJson = r.levelScores.toSeq.sortBy(_._1.index).map { (k, v) => s""""${k.index}": $v""" }.mkString("{", ", ", "}")
-      val markersJson = r.markers.take(5).map(m => s""""${escJs(escHtml(m.id))}"""").mkString("[", ", ", "]")
-      val detailsJson = r.markers.map { m =>
-        s"""{"id":"${escJs(escHtml(m.id))}","name":"${escJs(escHtml(m.name))}","prob":${m.aiProbability},"evidence":"${escJs(escHtml(m.evidence))}"}"""
-      }.mkString("[", ",", "]")
-      val subPath = Some(rootPath.resolve(name))
-      val filesJson = r.perFileResults.map { f =>
-        val lines = readFileLines(subPath, f.fileName)
-        val linesJson = if lines.isEmpty then "[]"
-          else lines.map(l => "\"" + escJs(l.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "\"").mkString("[", ",", "]")
-        val fMarkersJson = f.markers.map { m =>
-          s"""{"id":"${escJs(escHtml(m.id))}","evidence":"${escJs(escHtml(m.evidence))}"}"""
-        }.mkString("[", ",", "]")
-        s"""{"name":"${escJs(escHtml(f.fileName))}","score":${f.score},"lines":$linesJson,"markers":$fMarkersJson}"""
-      }.mkString("[", ",", "]")
-      s"""{"name":"${escJs(escHtml(name))}","score":${r.overallScore},"confidence":${r.confidence},"explanation":"${escJs(escHtml(r.explanation))}","levels":$levelsJson,"markers":$markersJson,"markerDetails":$detailsJson,"files":$filesJson}"""
-    }.mkString(",\n")
+    val dataEntries = results
+      .map { (name, r) =>
+        val levelsJson =
+          r.levelScores.toSeq.sortBy(_._1.index).map { (k, v) => s""""${k.index}": $v""" }.mkString("{", ", ", "}")
+        val markersJson = r.markers.take(5).map(m => s""""${escJs(escHtml(m.id))}"""").mkString("[", ", ", "]")
+        val detailsJson = r.markers
+          .map { m =>
+            s"""{"id":"${escJs(escHtml(m.id))}","name":"${escJs(
+                escHtml(m.name)
+              )}","prob":${m.aiProbability},"evidence":"${escJs(escHtml(m.evidence))}"}"""
+          }
+          .mkString("[", ",", "]")
+        val subPath = Some(rootPath.resolve(name))
+        val filesJson = r.perFileResults
+          .map { f =>
+            val lines = readFileLines(subPath, f.fileName)
+            val linesJson =
+              if lines.isEmpty then "[]"
+              else
+                lines
+                  .map(l => "\"" + escJs(l.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "\"")
+                  .mkString("[", ",", "]")
+            val fMarkersJson = f.markers
+              .map { m =>
+                s"""{"id":"${escJs(escHtml(m.id))}","evidence":"${escJs(escHtml(m.evidence))}"}"""
+              }
+              .mkString("[", ",", "]")
+            s"""{"name":"${escJs(
+                escHtml(f.fileName)
+              )}","score":${f.score},"lines":$linesJson,"markers":$fMarkersJson}"""
+          }
+          .mkString("[", ",", "]")
+        s"""{"name":"${escJs(
+            escHtml(name)
+          )}","score":${r.overallScore},"confidence":${r.confidence},"explanation":"${escJs(
+            escHtml(r.explanation)
+          )}","levels":$levelsJson,"markers":$markersJson,"markerDetails":$detailsJson,"files":$filesJson}"""
+      }
+      .mkString(",\n")
 
     s"""<!DOCTYPE html>
 <html lang="ru">
@@ -479,10 +505,11 @@ buildRows(sorted);
 </body>
 </html>"""
 
-
-  private val LevelNames  = Map(
-    DetectionLevel.Lexical -> "Лексический", DetectionLevel.Syntactic -> "Синтаксический",
-    DetectionLevel.Structural -> "Структурный", DetectionLevel.Statistical -> "Статистический"
+  private val LevelNames = Map(
+    DetectionLevel.Lexical -> "Лексический",
+    DetectionLevel.Syntactic -> "Синтаксический",
+    DetectionLevel.Structural -> "Структурный",
+    DetectionLevel.Statistical -> "Статистический"
   )
   private val LevelBarColor = "#94a3b8"
 
@@ -493,18 +520,21 @@ buildRows(sorted);
     if score >= 0.70 then "Высокий риск" else if score >= 0.40 then "Средний риск" else "Низкий риск"
 
   private def renderLevelBars(levelScores: Map[DetectionLevel, Double]): String =
-    levelScores.toSeq.sortBy(_._1.index).map { (k, v) =>
-      val lp   = (v * 100).round
-      val lname = LevelNames.getOrElse(k, k.toString)
-      val lcol  = LevelBarColor
-      s"""<div class="flex items-center gap-3 mb-2">
+    levelScores.toSeq
+      .sortBy(_._1.index)
+      .map { (k, v) =>
+        val lp = (v * 100).round
+        val lname = LevelNames.getOrElse(k, k.toString)
+        val lcol = LevelBarColor
+        s"""<div class="flex items-center gap-3 mb-2">
           <span class="text-slate-400 text-xs w-28">$lname</span>
           <div class="flex-1 bg-slate-700 rounded-full overflow-hidden h-2">
             <div style="width:${lp}%;background:$lcol;height:100%;border-radius:3px"></div>
           </div>
           <span class="text-xs font-mono w-10 text-right" style="color:$lcol">${lp}%</span>
         </div>"""
-    }.mkString("\n")
+      }
+      .mkString("\n")
 
   // Только используемые утилиты: отчёт должен открываться без интернета
   private val utilityCss: String =
@@ -570,23 +600,33 @@ buildRows(sorted);
   private val hotLineRe = raw":(\d+)[\s;,]".r
 
   private def readFileLines(localPath: Option[Path], fileName: String, maxLines: Int = 600): Vector[String] =
-    localPath.flatMap { root =>
-      try
-        val p = root.resolve(fileName)
-        Option.when(Files.exists(p))(Files.readString(p).split("\\r?\\n", -1).toVector.take(maxLines))
-      catch case _: Exception => None
-    }.getOrElse(Vector.empty)
+    localPath
+      .flatMap { root =>
+        try
+          val p = root.resolve(fileName)
+          Option.when(Files.exists(p))(Files.readString(p).split("\\r?\\n", -1).toVector.take(maxLines))
+        catch case _: Exception => None
+      }
+      .getOrElse(Vector.empty)
 
   private def hotLines(markers: List[DetectedMarker]): Set[Int] =
     markers.flatMap(m => hotLineRe.findAllMatchIn(m.evidence).map(_.group(1).toInt)).toSet
 
   private[report] def escHtml(s: String): String =
-    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-      .replace("\"", "&quot;").replace("'", "&#39;")
-      .replace("\n", " ").replace("\r", "")
+    s.replace("&", "&amp;")
+      .replace("<", "&lt;")
+      .replace(">", "&gt;")
+      .replace("\"", "&quot;")
+      .replace("'", "&#39;")
+      .replace("\n", " ")
+      .replace("\r", "")
 
   private[report] def escJs(s: String): String =
-    s.replace("\\", "\\\\").replace("\"", "\\\"")
-      .replace("\n", "\\n").replace("\r", "")
-      .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-      .replace("<", "\\u003c").replace(">", "\\u003e")
+    s.replace("\\", "\\\\")
+      .replace("\"", "\\\"")
+      .replace("\n", "\\n")
+      .replace("\r", "")
+      .replace("\u2028", "\\u2028")
+      .replace("\u2029", "\\u2029")
+      .replace("<", "\\u003c")
+      .replace(">", "\\u003e")

@@ -19,7 +19,7 @@ object CommentPerMethodRule extends MarkerRule:
         val methods = TreeTraversal.collect(tree) { case d: Defn.Def => d }
         Option.when(methods.size >= 4) {
           val commented = methods.count(d => commentLineNos.contains(d.pos.startLine))
-          val ratio     = commented.toDouble / methods.size.toDouble
+          val ratio = commented.toDouble / methods.size.toDouble
           (ratio, methods.size, file.file.relativePath)
         }
       }
@@ -103,9 +103,12 @@ object FileHeaderCommentRule extends MarkerRule:
     val probability =
       if files.size < 3 || ratio < 0.40 then 0.0
       else MarkerRule.clamp((ratio - 0.30) / 0.70)
-    val evidence = filesWithHeader.take(5).map { f =>
-      s"${f.relativePath}: ${f.lines.headOption.getOrElse("").trim}"
-    }.toVector
+    val evidence = filesWithHeader
+      .take(5)
+      .map { f =>
+        s"${f.relativePath}: ${f.lines.headOption.getOrElse("").trim}"
+      }
+      .toVector
     for
       _ <- MarkerRule.guard(probability > 0.0 && evidence.nonEmpty)
       _ <- evidence.traverse_(MarkerRule.tell)
@@ -119,14 +122,16 @@ object TotalSuffixPatternRule extends MarkerRule:
 
   override def evaluatePure(context: AnalysisContext): EvidenceWriter[Double] =
     val names = context.parsedFiles.flatMap(_.tree.toVector).flatMap { tree =>
-      TreeTraversal.collect(tree) {
-        case value: Defn.Val  => value.pats.collect { case Pat.Var(name) => name.value }
-        case value: Defn.Var  => value.pats.collect { case Pat.Var(name) => name.value }
-        case value: Defn.Def  => List(value.name.value)
-        case value: Defn.Class => List(value.name.value)
-        case value: Defn.Trait => List(value.name.value)
-        case value: Defn.Object => List(value.name.value)
-      }.flatten
+      TreeTraversal
+        .collect(tree) {
+          case value: Defn.Val    => value.pats.collect { case Pat.Var(name) => name.value }
+          case value: Defn.Var    => value.pats.collect { case Pat.Var(name) => name.value }
+          case value: Defn.Def    => List(value.name.value)
+          case value: Defn.Class  => List(value.name.value)
+          case value: Defn.Trait  => List(value.name.value)
+          case value: Defn.Object => List(value.name.value)
+        }
+        .flatten
     }
     val suspicious = names.filter(name => SuspiciousSuffixes.exists(name.endsWith))
     val ratio =
@@ -182,18 +187,20 @@ object UpperCaseConstantRule extends MarkerRule:
     val matches = for
       file <- context.parsedFiles
       tree <- file.tree.toVector
-      hit <- TreeTraversal.collect(tree) {
-        case v: Defn.Val =>
-          v.pats.collect {
-            case Pat.Var(name) if UpperCasePattern.matches(name.value) =>
-              s"${file.file.relativePath}:${v.pos.startLine + 1} val ${name.value}"
-          }
-        case v: Defn.Var =>
-          v.pats.collect {
-            case Pat.Var(name) if UpperCasePattern.matches(name.value) =>
-              s"${file.file.relativePath}:${v.pos.startLine + 1} var ${name.value}"
-          }
-      }.flatten
+      hit <- TreeTraversal
+        .collect(tree) {
+          case v: Defn.Val =>
+            v.pats.collect {
+              case Pat.Var(name) if UpperCasePattern.matches(name.value) =>
+                s"${file.file.relativePath}:${v.pos.startLine + 1} val ${name.value}"
+            }
+          case v: Defn.Var =>
+            v.pats.collect {
+              case Pat.Var(name) if UpperCasePattern.matches(name.value) =>
+                s"${file.file.relativePath}:${v.pos.startLine + 1} var ${name.value}"
+            }
+        }
+        .flatten
     yield hit
     for
       _ <- MarkerRule.guard(matches.size >= 3)

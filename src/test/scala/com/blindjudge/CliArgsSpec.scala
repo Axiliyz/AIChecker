@@ -4,10 +4,7 @@ import com.blindjudge.domain.model.RepositorySource
 import java.nio.file.Path
 import zio.test.Assertion.*
 import zio.test.ZIOSpecDefault
-import zio.test.assert
 import zio.test.assertTrue
-import zio.test.suite
-import zio.test.test
 
 object CliArgsSpec extends ZIOSpecDefault:
   override def spec =

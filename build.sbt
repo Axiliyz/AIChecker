@@ -1,4 +1,5 @@
 ThisBuild / scalaVersion := "3.3.6"
+ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-Wunused:all")
 ThisBuild / version := "0.1.0"
 ThisBuild / organization := "com.blindjudge"
 

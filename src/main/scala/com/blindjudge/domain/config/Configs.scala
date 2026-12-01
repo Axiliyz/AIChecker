@@ -4,26 +4,26 @@ import com.blindjudge.domain.model.DetectionLevel
 import java.nio.file.Path
 
 final case class AnalysisConfig(
-  maxFiles: Int,
-  maxFileSizeBytes: Long,
-  parallelism: Int
+    maxFiles: Int,
+    maxFileSizeBytes: Long,
+    parallelism: Int
 )
 
 final case class ThresholdConfig(
-  likelyAi: Double,
-  ambiguous: Double
+    likelyAi: Double,
+    ambiguous: Double
 )
 
 final case class RuleOverride(
-  enabled: Boolean,
-  weight: Option[Double]
+    enabled: Boolean,
+    weight: Option[Double]
 )
 
 final case class LevelWeightsConfig(
-  lexical: Double,
-  syntactic: Double,
-  structural: Double,
-  statistical: Double
+    lexical: Double,
+    syntactic: Double,
+    structural: Double,
+    statistical: Double
 ):
   def weightFor(level: DetectionLevel): Double = level match
     case DetectionLevel.Lexical     => lexical
@@ -33,23 +33,23 @@ final case class LevelWeightsConfig(
 
 object LevelWeightsConfig:
   val default: LevelWeightsConfig = LevelWeightsConfig(
-    lexical     = 0.20,
-    syntactic   = 0.25,
-    structural  = 0.45,
+    lexical = 0.20,
+    syntactic = 0.25,
+    structural = 0.45,
     statistical = 0.10
   )
 
 final case class MetricsConfig(
-  levelWeights: LevelWeightsConfig,
-  rules: Map[String, RuleOverride]
+    levelWeights: LevelWeightsConfig,
+    rules: Map[String, RuleOverride]
 )
 
 object MetricsConfig:
   val default: MetricsConfig = MetricsConfig(LevelWeightsConfig.default, Map.empty)
 
 final case class AppConfig(
-  repositoryCacheDir: Path,
-  analysis: AnalysisConfig,
-  thresholds: ThresholdConfig,
-  metrics: MetricsConfig
+    repositoryCacheDir: Path,
+    analysis: AnalysisConfig,
+    thresholds: ThresholdConfig,
+    metrics: MetricsConfig
 )

@@ -4,8 +4,6 @@ import zio.test.Gen
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
 import zio.test.check
-import zio.test.suite
-import zio.test.test
 
 object ClampableSpec extends ZIOSpecDefault:
   // Helpers to produce a valid [lo, hi] bracket from two arbitrary doubles.
@@ -40,7 +38,7 @@ object ClampableSpec extends ZIOSpecDefault:
     },
     test("idempotence: clamp(clamp(x, lo, hi), lo, hi) == clamp(x, lo, hi)") {
       check(doubleGen, doubleGen, doubleGen) { (a, b, x) =>
-        val once  = C.clamp(x, lo(a, b), hi(a, b))
+        val once = C.clamp(x, lo(a, b), hi(a, b))
         val twice = C.clamp(once, lo(a, b), hi(a, b))
         assertTrue(once == twice)
       }

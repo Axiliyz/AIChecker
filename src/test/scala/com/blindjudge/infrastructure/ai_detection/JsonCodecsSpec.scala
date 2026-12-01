@@ -7,8 +7,6 @@ import com.blindjudge.infrastructure.ai_detection.JsonCodecs.given
 import zio.json.*
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
-import zio.test.suite
-import zio.test.test
 
 object JsonCodecsSpec extends ZIOSpecDefault:
   override def spec =

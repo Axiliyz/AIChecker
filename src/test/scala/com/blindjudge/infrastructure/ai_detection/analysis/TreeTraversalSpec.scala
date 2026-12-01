@@ -1,11 +1,8 @@
 package com.blindjudge.infrastructure.ai_detection.analysis
 
 import scala.meta.*
-import scala.meta.dialects
 import zio.test.ZIOSpecDefault
 import zio.test.assertTrue
-import zio.test.suite
-import zio.test.test
 
 object TreeTraversalSpec extends ZIOSpecDefault:
   override def spec =
@@ -55,4 +52,4 @@ object TreeTraversalSpec extends ZIOSpecDefault:
   private def parseScala(code: String): Source =
     dialects.Scala3(code).parse[Source] match
       case scala.meta.parsers.Parsed.Success(tree) => tree
-      case error => throw new RuntimeException(s"Parse failed: $error")
+      case error                                   => throw new RuntimeException(s"Parse failed: $error")
